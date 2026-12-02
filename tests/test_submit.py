@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pandas as pd
 import requests
 
@@ -91,7 +93,7 @@ def test_intraday_forecast_starts_now_and_drops_weather_missing_on_d1():
     assert seen["future"] == []  # both left out: no NaN known-future inputs reach t0
     assert seen["past_end"] == pd.Timestamp("2026-11-14 23:45", tz="UTC")  # 30 min Elia lag
     assert fc.index[0] == pd.Timestamp("2026-11-15 00:30", tz="UTC")  # from now on
-    live = "t0gamma_cov_wn3_ctx90"  # targets.toml live_config
+    live = "t0chronos2_cov_wn3_ctx90"  # targets.toml live_config
     assert (fc.loc[:"2026-11-16 22:45", "model"] == live).all()
 
 
@@ -229,3 +231,24 @@ def test_wn3_archive_is_private_and_a_bigquery_failure_drops_it(monkeypatch):
     fc, _ = forecast(name, frames, _intraday_predict(seen), now)
     validate(fc, now)
     assert seen["future"] == []  # WN3 missing on D+1: left out, the run still submits
+
+
+def test_predictor_averages_members_and_loads_each_once(monkeypatch):
+    idx = pd.date_range("2026-12-01", periods=2, freq="15min", tz="UTC")
+    calls = []
+
+    def fake(level):
+        def make_predict(model, *a):
+            calls.append(model)
+            return lambda *a, **kw: pd.DataFrame(level, index=idx, columns=["q10", "q50", "q90"])
+
+        return SimpleNamespace(load=lambda repo: repo, make_predict=make_predict)
+
+    monkeypatch.setattr(
+        submit, "MEMBERS", {"a": (fake([[0, 1, 2]] * 2), "ra"), "b": (fake([[2, 3, 6]] * 2), "rb")}
+    )
+    loaded = {}
+    out = submit.predictor(["a", "b"], loaded)(None, None, None)
+    assert out.q10.eq(1).all() and out.q50.eq(2).all() and out.q90.eq(4).all()
+    submit.predictor(["a"], loaded)
+    assert calls == ["ra", "rb"]

@@ -256,7 +256,11 @@ published faster than the 2 h `PUBLICATION_LAG` set their own `lag` in groups.to
 - **Live (production) since 2026-11-16:** `t0gamma_cov_ctx90` D+1 with all four weather runs and
   capacity (since 2026-11-15), climatology D+2..D+10. From 2026-11-22 `t0gamma_cov_wn3_ctx90`
   (+ WN3; `live_config` in targets.toml names the backtest config the live model matches, which
-  runs record as `model` and the dashboard marks live).
+  runs record as `model` and the dashboard marks live). From 2026-12-02 `t0chronos2_cov_wn3_ctx90`:
+  the mean of t0-gamma's and Chronos-2's quantiles (`members` in targets.toml, `submit.predictor`;
+  backtest 0.946 / 0.865 vs Elia, t0 alone 1.023 / 0.912). Trigger: 1 Dec, after the very dark
+  29 Nov t0 scaled output down to 0.65 of actual (RMSE 314 vs Elia 121); Chronos-2 alone 172, the
+  pair 236 on the archived inputs.
 - **Intraday (2026-11-22):** Predico opens a challenge every hour (gate at the next full hour,
   the next 24 h) and fills its slots with our latest submission. `intraday = true` in
   targets.toml: `tick` submits every hour at :15 (retries :30/:45), t0 from now through the end

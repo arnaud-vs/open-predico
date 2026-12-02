@@ -25,10 +25,11 @@ from openpredico.live.predico import Predico
 from openpredico.live.wind_pair_consumer import needs_retry as pair_needs_retry
 from openpredico.live.wind_pair_consumer import ready as ready_wind_pair
 from openpredico.models.baselines import slot_climatology
-from openpredico.models.tsfm import t0
+from openpredico.models.tsfm import chronos2, t0
 
 MODEL = "theforecastingcompany/t0-gamma"  # best Apache-2.0 model in the backtest
 CONFIG, FALLBACK = "t0gamma_cov_ctx90", "slot_climatology_28d"  # backtest config names
+MEMBERS = {"t0": (t0, MODEL), "chronos2": (chronos2, "amazon/chronos-2")}  # Apache-2.0 both
 CONTEXT_DAYS = 90
 HORIZON_DAYS = 10
 ARCHIVE = "archive/{}.parquet"  # per non-calendar group, in its dataset (`groups.repo`)
@@ -183,6 +184,17 @@ def forecast(
     return fc[fc.index <= now + pd.Timedelta(hours=240)], pd.concat([past, future], axis=1)
 
 
+def predictor(members: list[str], loaded: dict) -> Callable:
+    """`predict` of the mean of `members`' quantiles (sorted per member, so the mean is too).
+    Models load once into `loaded`, on first use."""
+    for m in members:
+        if m not in loaded:
+            module, repo = MEMBERS[m]
+            loaded[m] = module.make_predict(module.load(repo), CONTEXT_DAYS, CATEGORICAL)
+    fs = [loaded[m] for m in members]
+    return lambda *a, **kw: sum(f(*a, **kw) for f in fs) / len(fs)
+
+
 def validate(fc: pd.DataFrame, now: pd.Timestamp) -> None:
     assert fc.notna().all().all(), "NaN in forecast"
     assert (fc.q10 <= fc.q50).all() and (fc.q50 <= fc.q90).all(), "quantiles cross"
@@ -200,15 +212,14 @@ def main(dry_run: bool, only: list[str] | None = None) -> None:
     if unknown := set(only or ()) - targets.keys():
         sys.exit(f"unknown targets: {sorted(unknown)}")
     client = None if dry_run else Predico()  # log in first: fail fast on bad credentials
-    predict = None  # load lazily: a ready wind pair does not need incumbent D+1 inference
+    loaded = {}  # models load lazily: a ready wind pair does not need incumbent D+1 inference
     built = {}  # (groups, tz) -> frames: the Spain targets share one build
     for name, target in targets.items():
         candidate = ready_wind_pair(name, now)
         if candidate is not None:
             fc, inputs = candidate
         else:
-            if predict is None:
-                predict = t0.make_predict(t0.load(MODEL), CONTEXT_DAYS, CATEGORICAL)
+            predict = predictor(target.get("members", ["t0"]), loaded)
             key = (tuple(target["groups"]), target["timezone"])
             if key not in built:
                 built[key] = build_frames(now, *key, save=not dry_run)
@@ -239,10 +250,11 @@ def hindcast(first: str, last: str, only: list[str]) -> None:
     shows it as a model forecast without a submission. Never sent to Predico.
     ponytail: ESIOS values revised after the original run time leak in, as in the backtest.
     """
-    predict = t0.make_predict(t0.load(MODEL), CONTEXT_DAYS, CATEGORICAL)
+    loaded = {}
     built = {}  # (groups, tz) -> frames: the Spain targets share one build
     for name in only:
         t = live_targets()[name]
+        predict = predictor(t.get("members", ["t0"]), loaded)
         tz = t["timezone"]
         days = pd.date_range(first, last, tz=tz)
         nows = [

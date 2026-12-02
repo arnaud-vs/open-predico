@@ -26,9 +26,15 @@ def make_predict(
     `future`: known-future covariates through the end of the last target day; the
     `categorical` ones are passed as strings (Chronos-2 encodes them), the rest are numeric.
     NaN is passed through: Chronos-2 masks missing values itself.
+    `start` (live intraday runs): keep the steps from then on instead of from the first day.
     """
 
-    def predict(past: pd.DataFrame, future: pd.DataFrame, days: pd.DatetimeIndex) -> pd.DataFrame:
+    def predict(
+        past: pd.DataFrame,
+        future: pd.DataFrame,
+        days: pd.DatetimeIndex,
+        start: pd.Timestamp | None = None,
+    ) -> pd.DataFrame:
         end = past.index[-1]
         ctx = past[past.index > end - pd.Timedelta(days=context_days)].asfreq(STEP)
         stop = (days.max() + pd.DateOffset(days=1)).tz_convert("UTC")  # calendar day: 92/96/100
@@ -49,6 +55,7 @@ def make_predict(
         )
         q = np.asarray(q[0], dtype=float).reshape(len(grid), 3)  # (1, steps, 3), on CPU
         out = pd.DataFrame(np.sort(q, axis=1), index=grid, columns=["q10", "q50", "q90"])
-        return out[out.index >= days.min().tz_convert("UTC")]  # drop the roll-through to day D
+        first = days.min().tz_convert("UTC") if start is None else start
+        return out[out.index >= first]  # drop the roll-through to day D
 
     return predict

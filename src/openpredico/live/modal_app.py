@@ -10,15 +10,17 @@ Secrets: Modal secret `open-predico` with ESIOS_TOKEN, ENTSOE_API_KEY, HF_TOKEN,
 
 import modal
 
-from openpredico.live.submit import MODEL
+from openpredico.live.submit import MEMBERS
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
     # weathernext: BigQuery client (~60 MB next to torch's ~600 MB), imported only when a group
     # reads WeatherNext; auth is keyless (weathernext.credentials, PLAN.md)
-    .uv_sync(extras=["t0", "weathernext"])
+    .uv_sync(extras=["t0", "chronos2", "weathernext"])
     .run_commands(
-        f"python -c \"import huggingface_hub; huggingface_hub.snapshot_download('{MODEL}')\""
+        'python -c "import huggingface_hub as h; '
+        + "; ".join(f"h.snapshot_download('{repo}')" for _, repo in MEMBERS.values())
+        + '"'
     )
     .add_local_python_source("openpredico")
     .add_local_dir("configs", "/configs")  # config.CONFIGS resolves to /configs in the container
