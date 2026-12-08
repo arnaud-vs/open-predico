@@ -412,15 +412,23 @@ async function renderLive(root) {
 
     // Daily table, newest first; days without measurements still show their status.
     const scoredDay = new Map(model.map(d => [d.key, d]));
-    const cell = (d, b, m, f) => {
+    // TSO columns: RMSE and MAE when the target has a TSO forecast; Winkler only if it has a band
+    // (ENTSO-E's point forecast has q10 = q90, so its Winkler would only measure the missing band).
+    const t10 = T.t10 ?? nul(), t90 = T.t90 ?? nul(), tsoBand = hasTso && t10.some((v, i) => v != null && v !== t90[i]);
+    const tso = hasTso ? new Map(dailyScores(x, t10, t50, t90, T.obs).map(d => [d.key, d])) : new Map();
+    const withTso = { rmse: hasTso, mae: hasTso, winkler: tsoBand, coverage: false };
+    const cell = (d, b, t, m, f) => {
       const v = d?.[m], c = b?.[m], r = m === "coverage" || v == null || c == null ? null : v / c;
-      return `<td class="n ${m === "coverage" ? covClass(v) : ""}">${f(v)}</td><td class="n muted">${f(c)}</td>${m === "coverage" ? "" : `<td class="n ${relClass(r)}">${r == null ? "–" : f3(r)}</td>`}`;
+      return `<td class="n ${m === "coverage" ? covClass(v) : ""}">${f(v)}</td>${withTso[m] ? `<td class="n muted">${f(t?.[m])}</td>` : ""}<td class="n muted">${f(c)}</td>${m === "coverage" ? "" : `<td class="n ${relClass(r)}">${r == null ? "–" : f3(r)}</td>`}`;
     };
+    const groups = [["rmse", `RMSE (${unit})`, f1], ["mae", `MAE (${unit})`, f1], ["winkler", `Winkler (${unit})`, f1], ["coverage", "Coverage", pct]];
+    const subs = m => ["ours", ...(withTso[m] ? [`TSO`] : []), "clim.", ...(m === "coverage" ? [] : ["ratio"])];
+    const ncol = groups.reduce((a, [m]) => a + subs(m).length, 0);
     root.querySelector("#lv-daily").innerHTML = `<table><thead>
-      <tr><th rowspan="2">Day</th><th rowspan="2">Status</th><th class="n" colspan="3">RMSE (${unit})</th><th class="n" colspan="3">MAE (${unit})</th><th class="n" colspan="3">Winkler (${unit})</th><th class="n" colspan="2">Coverage</th></tr>
-      <tr>${["ours", "clim.", "ratio", "ours", "clim.", "ratio", "ours", "clim.", "ratio", "ours", "clim."].map(h => `<th class="n">${h}</th>`).join("")}</tr></thead><tbody>${[...record].reverse().map(r => {
-        const d = scoredDay.get(r.key), b = base.get(r.key);
-        return `<tr class="click${r.pg ? " pg" : ""}" data-k="${r.key}"><td class="mono">${fmtDay(r.key)}${r.pg ? `<span title="${PG}">*</span>` : ""}</td><td><span class="pill ${r.state === "sub" ? "" : r.state === "cont" ? "warn" : "muted"}">${STATE[r.state]}${r.pg ? " · playground" : ""}</span></td>${d ? cell(d, b, "rmse", f1) + cell(d, b, "mae", f1) + cell(d, b, "winkler", f1) + cell(d, b, "coverage", pct) : `<td class="muted" colspan="11">${r.state === "miss" ? "no forecast" : "awaiting measurements"}</td>`}</tr>`;
+      <tr><th rowspan="2">Day</th><th rowspan="2">Status</th>${groups.map(([m, l]) => `<th class="n" colspan="${subs(m).length}">${l}</th>`).join("")}</tr>
+      <tr>${groups.flatMap(([m]) => subs(m)).map(h => `<th class="n"${h === "TSO" ? ` title="${esc(m.source)}'s own forecast, published after the gate"` : ""}>${h}</th>`).join("")}</tr></thead><tbody>${[...record].reverse().map(r => {
+        const d = scoredDay.get(r.key), b = base.get(r.key), t = tso.get(r.key);
+        return `<tr class="click${r.pg ? " pg" : ""}" data-k="${r.key}"><td class="mono">${fmtDay(r.key)}${r.pg ? `<span title="${PG}">*</span>` : ""}</td><td><span class="pill ${r.state === "sub" ? "" : r.state === "cont" ? "warn" : "muted"}">${STATE[r.state]}${r.pg ? " · playground" : ""}</span></td>${d ? groups.map(([m, , f]) => cell(d, b, t, m, f)).join("") : `<td class="muted" colspan="${ncol}">${r.state === "miss" ? "no forecast" : "awaiting measurements"}</td>`}</tr>`;
       }).join("")}</tbody></table>`;
     root.querySelector("#lv-daily").addEventListener("click", e => { const tr = e.target.closest("tr[data-k]"); if (tr) zoomDay(tr.dataset.k); });
   }
