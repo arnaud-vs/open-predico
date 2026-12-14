@@ -119,7 +119,7 @@ Rules enforced by the harness:
 - **Late or failed features:** left out of the live run (`groups.build(lenient=True)`; known-future columns with gaps on D+1 are dropped in `submit.forecast`; intraday runs: see Elia solar), names logged. TSFMs take any covariate set; only the target's own history is required. The latest submission counts.
 - **`submit`:** build features → predict → validate (full grid, no NaN, sorted, ≤ 240 h) → submit → save forecast and exact inputs to HF `live-private`. Never prints forecast values (logs may be shared; the repo is public).
 - **`publish`:** after gate closure, copy closed days to public HF `live`; fetch actuals and Predico's official scores for us; recompute scores until the month freezes (day 7 of the next month); fail if today's submission is missing.
-- **Monitoring:** Modal failure alerts (enable in workspace settings) plus the `publish` check (which catches skipped runs).
+- **Monitoring:** Modal failure alerts (enable in workspace settings) plus the `publish` check (which catches skipped runs), and a daily Telegram digest at 08:00 Brussels (`live/telegram.py`, docs/telegram.md): last closed day per target vs the TSO, runs that went missing, input groups that dropped out; replies are stored, never executed.
 - **Secrets:** Modal secret `open-predico`: `HF_TOKEN` (fine-grained, org-scoped), `ESIOS_TOKEN`, `ENTSOE_API_KEY` (German targets), `PREDICO_EMAIL`, `PREDICO_PASSWORD`, `PREDICO_PLAYGROUND_URL` and `PREDICO_URL` (scheme optional). `URL_VAR` in `live/predico.py` picks one: production since 2026-11-13.
 - **Before go-live:** dry run on the Predico playground; historical forecast export from the backtest if required.
 - **Playground:** production unlocks after 5 days of good playground predictions, so the live record starts on the playground. Every run is stored and published with `env` = `playground` or `production`. Both Spain resources and `germany_wind_50hertz_ca` exist there (checked 2026-11-03). Auth: access token ~1 h, refresh 24 h, no long-lived API key, so the password stays a secret.
@@ -320,6 +320,10 @@ Done items are in the sections above. As of 2026-11-22:
 - Elia D+N (paid from January 2026 challenges): check all of D+10 lies inside the 240 h cut at
   the 23:15 run; then a D+N model (weather runs to 360 h).
 - Open-Meteo: commercial licence for live use; refund of the Standard plan (no Single Runs API).
-- Weather-runs backfill (Modal `weather-runs-backfill`): stop the app once done (~2026-11-29).
 - WeatherNext 3: hourly run archive (48 h) for the intraday backtest; 00/12 UTC 360 h runs for D+N.
+- Belgian PV, more weather models (2026-12-09): never tested, no recorded reason. First check
+  which runs Open-Meteo archives for Belgium and since when, then backtest
+  `t0chronos2_cov_wn3_arome_ctx90` (+ Météo-France AROME, maybe + ICON-EU); keep a model only if it
+  gains >= 2%. Expected low value: ICON-EU (ICON-D2 nests in it), GFS (0.25 deg, weak on
+  radiation), UKMO 2 km (UK domain, Belgium likely outside: check).
 - ESIOS: reuse terms for a published data snapshot. ENTSO-E: reuse terms for the bid archive.
