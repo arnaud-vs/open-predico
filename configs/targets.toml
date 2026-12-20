@@ -11,6 +11,8 @@
 
 [spain_mfrr_energy]
 predico_resource = "spain_mfrr_energy"
+live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: submit.CONFIG)
+members = ["t0", "chronos2"]  # live models, quantiles averaged (default: t0)
 truth = "esios:10250"
 column = "mfrr_energy"
 groups = [
@@ -32,6 +34,8 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [spain_mfrr_price]
 predico_resource = "spain_mfrr_price"
+live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: submit.CONFIG)
+members = ["t0", "chronos2"]  # live models, quantiles averaged (default: t0)
 truth = "esios:2197"
 column = "mfrr_price"
 groups = [
