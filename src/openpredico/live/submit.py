@@ -29,7 +29,11 @@ from openpredico.models.tsfm import chronos2, t0
 
 MODEL = "theforecastingcompany/t0-gamma"  # best Apache-2.0 model in the backtest
 CONFIG, FALLBACK = "t0gamma_cov_ctx90", "slot_climatology_28d"  # backtest config names
-MEMBERS = {"t0": (t0, MODEL), "chronos2": (chronos2, "amazon/chronos-2")}  # Apache-2.0 both
+MEMBERS = {  # Apache-2.0 all; Chronos-3 runs through the Chronos-2 adapter (same API)
+    "t0": (t0, MODEL),
+    "chronos2": (chronos2, "amazon/chronos-2"),
+    "chronos3": (chronos2, "amazon/chronos-3"),
+}
 CONTEXT_DAYS = 90
 HORIZON_DAYS = 10
 ARCHIVE = "archive/{}.parquet"  # per non-calendar group, in its dataset (`groups.repo`)

@@ -93,7 +93,7 @@ def test_intraday_forecast_starts_now_and_drops_weather_missing_on_d1():
     assert seen["future"] == []  # both left out: no NaN known-future inputs reach t0
     assert seen["past_end"] == pd.Timestamp("2026-11-14 23:45", tz="UTC")  # 30 min Elia lag
     assert fc.index[0] == pd.Timestamp("2026-11-15 00:30", tz="UTC")  # from now on
-    live = "t0chronos2_cov_wn3_ctx90"  # targets.toml live_config
+    live = "chronos3_cov_wn3_ctx90"  # targets.toml live_config
     assert (fc.loc[:"2026-11-16 22:45", "model"] == live).all()
 
 

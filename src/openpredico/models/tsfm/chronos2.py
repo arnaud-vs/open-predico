@@ -12,9 +12,12 @@ STEP = pd.Timedelta(minutes=15)
 
 
 def load(repo: str = "amazon/chronos-2", device: str = "cpu"):
-    from chronos import Chronos2Pipeline  # optional dependency
+    """Chronos-2 or Chronos-3 (same inputs and predict API): the pipeline class follows the
+    weights' config. chronos-forecasting 3.0 gives Chronos-2 forecasts identical to 2.3.2
+    (checked 2026-12-20)."""
+    from chronos import BaseChronosPipeline  # optional dependency
 
-    return Chronos2Pipeline.from_pretrained(repo, device_map=device)
+    return BaseChronosPipeline.from_pretrained(repo, device_map=device)
 
 
 def make_predict(

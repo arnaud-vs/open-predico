@@ -260,7 +260,11 @@ published faster than the 2 h `PUBLICATION_LAG` set their own `lag` in groups.to
   the mean of t0-gamma's and Chronos-2's quantiles (`members` in targets.toml, `submit.predictor`;
   backtest 0.946 / 0.865 vs Elia, t0 alone 1.023 / 0.912). Trigger: 1 Dec, after the very dark
   29 Nov t0 scaled output down to 0.65 of actual (RMSE 314 vs Elia 121); Chronos-2 alone 172, the
-  pair 236 on the archived inputs.
+  pair 236 on the archived inputs. From 2026-12-21 `chronos3_cov_wn3_ctx90`: Chronos-3 alone
+  (Apache-2.0, chronos-forecasting 3.0 runs it through the Chronos-2 adapter). Test year mean daily
+  RMSE / Winkler 326 / 817 vs 342 / 893 for t0 + Chronos-2 (Elia day-ahead 316 / 912); no average
+  of t0, Chronos-2 and Chronos-3 beat it. The intraday backtest agrees (Chronos-3 283 vs t0 +
+  Chronos-2 295, `analysis/be_intraday_backtest.py`).
 - **Intraday (2026-11-22):** Predico opens a challenge every hour (gate at the next full hour,
   the next 24 h) and fills its slots with our latest submission. `intraday = true` in
   targets.toml: `tick` submits every hour at :15 (retries :30/:45), t0 from now through the end
