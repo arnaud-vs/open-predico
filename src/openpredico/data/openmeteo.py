@@ -145,12 +145,17 @@ def run_time(day: pd.Timestamp, area: str = "land") -> pd.Timestamp:
     return run - RUN_SHIFT.get(area, pd.Timedelta(0))
 
 
-def fetch_run(run: pd.Timestamp, area: str, forecast_days: int = 3) -> pd.DataFrame:
+def fetch_run(
+    run: pd.Timestamp, area: str, forecast_days: int = 3, minutely: bool = False
+) -> pd.DataFrame:
     """Hourly VARIABLES of one run of the area's model, every hour it covers, mean per area.
 
-    Raises HTTPError 400 when the run isn't archived.
+    `minutely`: Open-Meteo's 15-min series instead, as published (radiation not shifted), the
+    format of the shared run archive behind live/fresh_weather.py. Raises HTTPError 400 when
+    the run isn't archived.
     """
-    frames = _get(POINTS[area], AREA_MODEL.get(area, MODEL), run, forecast_days, area)
+    model = AREA_MODEL.get(area, MODEL)
+    frames = _get(POINTS[area], model, run, forecast_days, area, minutely)
     return _mean(area, frames).dropna(how="all")
 
 
@@ -168,8 +173,9 @@ def _run(day: pd.Timestamp, areas: list[str]) -> dict[str, pd.DataFrame]:
     return out
 
 
-def _get(points, model: str, run: pd.Timestamp, forecast_days: int, label: str):
-    """Hourly VARIABLES per point of one run (UTC; radiation shifted to the hour it starts)."""
+def _get(points, model: str, run: pd.Timestamp, forecast_days: int, label: str, minutely=False):
+    """Hourly VARIABLES per point of one run (UTC; radiation shifted to the hour it starts), or
+    `minutely` the 15-min ones unshifted."""
     started = time.time()
     try:
         resp = _session.get(
@@ -177,7 +183,7 @@ def _get(points, model: str, run: pd.Timestamp, forecast_days: int, label: str):
             params={
                 "latitude": ",".join(str(p[0]) for p in points),
                 "longitude": ",".join(str(p[1]) for p in points),
-                "hourly": ",".join(VARIABLES),
+                ("minutely_15" if minutely else "hourly"): ",".join(VARIABLES),
                 "models": model,
                 "run": f"{run:%Y-%m-%dT%H:%M}",
                 "forecast_days": forecast_days,  # from 00 UTC of the run's day
@@ -192,7 +198,7 @@ def _get(points, model: str, run: pd.Timestamp, forecast_days: int, label: str):
         resp.raise_for_status()
     except requests.RequestException as e:  # its message quotes the URL, key included
         raise redact(e) from None
-    return _frames(resp)
+    return _frames(resp, "minutely_15" if minutely else "hourly")
 
 
 def redact(e: requests.RequestException) -> requests.RequestException:
@@ -202,13 +208,13 @@ def redact(e: requests.RequestException) -> requests.RequestException:
     return e
 
 
-def _frames(resp: requests.Response) -> list[pd.DataFrame]:
+def _frames(resp: requests.Response, key: str = "hourly") -> list[pd.DataFrame]:
     locations = resp.json()
     frames = []
     for loc in locations if isinstance(locations, list) else [locations]:
-        df = pd.DataFrame(loc["hourly"])
+        df = pd.DataFrame(loc[key])
         df.index = pd.to_datetime(df.pop("time"), utc=True)
-        for v in PRECEDING_HOUR & set(df):  # the 10:00 value is the 09:00-10:00 mean
+        for v in PRECEDING_HOUR & set(df) if key == "hourly" else ():  # 10:00 = 09:00-10:00 mean
             df[v] = df[v].shift(-1)
         frames.append(df)
     return frames

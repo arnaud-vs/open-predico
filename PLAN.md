@@ -268,8 +268,14 @@ published faster than the 2 h `PUBLICATION_LAG` set their own `lag` in groups.to
 - **Intraday (2026-11-22):** Predico opens a challenge every hour (gate at the next full hour,
   the next 24 h) and fills its slots with our latest submission. `intraday = true` in
   targets.toml: `tick` submits every hour at :15 (retries :30/:45), t0 from now through the end
-  of D+1 (the 09:15 run is the D+1 one), climatology after. The weather stays the D-1 runs; a
-  fresher run needs a backtest first. Before ~07 UTC the D-1 runs of D+1 aren't out: those
+  of D+1 (the 09:15 run is the D+1 one), climatology after. From 2026-12-21 the Open-Meteo weather
+  is fresh (`fresh_weather = true`, `live/fresh_weather.py`): every run archived in
+  `weather-private/archive/runs/` (seeded from the OneDrive backfill), the context reads the
+  latest run out an hour before each step and the horizon the latest run out now, a run
+  counting 30 min after it usually lands. Backtest (`analysis/be_intraday_backtest.py`,
+  `fresh_live`, Chronos-3, 238 days, Predico pooling): mean daily RMSE 302 vs 332 MW for the
+  D-1 runs. WN3 stays on its D-1 run (each BigQuery query costs); with AROME and a fresh WN3
+  too the backtest reached 283. Next: AROME as a group, WN3 fresh if its cost allows. Before ~07 UTC the D-1 runs of D+1 aren't out: those
   runs take D+1 from the run a day older (`submit.older_run`, live only, never archived; IFS
   and AIFS reach all of D+1, ICON-D2 and KNMI don't), and a model still missing steps through
   D+1 is left out (t0 never gets NaN known-future inputs). Runs outside the D+1 session hour go

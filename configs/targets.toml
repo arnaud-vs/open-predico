@@ -5,6 +5,7 @@
 # origin: local time on D-1 when the forecast is made (the live run is later: 14:15 for a
 #         15:00 gate, 16:15 for 17:00; live/modal_app.py)
 # intraday (optional): Predico's hourly challenges; live submits every hour, from now
+# fresh_weather (optional): Open-Meteo columns from the latest runs (live/fresh_weather.py)
 # gate:   local time on D-1 when Predico closes the D+1 session
 # column: the target's column in `groups`, whose source is `truth`
 # groups: feature groups (configs/groups.toml) the target's models see
@@ -106,6 +107,7 @@ column = "solar_be"
 groups = ["target_elia", "weather_be", "weather_be_d2", "weather_be_knmi", "weather_be_aifs", "weather_be_wn3", "capacity_be", "calendar"]
 live_config = "chronos3_cov_wn3_ctx90"  # backtest config of the live D+1 model (default: submit.CONFIG)
 members = ["chronos3"]  # live models, quantiles averaged (default: t0)
+fresh_weather = true
 unit = "MW"
 kind = "generation"
 capacity = 13000  # ponytail: Elia monitored capacity, Total, Nov 2026 (12601 MW); max seen 8559

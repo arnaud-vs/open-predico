@@ -21,6 +21,7 @@ from openpredico.data import hf, openmeteo
 from openpredico.data.groups import build, load_groups, repo
 from openpredico.evaluation.backtest import clip, cut_past
 from openpredico.evaluation.experiment import CATEGORICAL, features, load_benchmark
+from openpredico.live import fresh_weather
 from openpredico.live.predico import Predico
 from openpredico.live.wind_pair_consumer import needs_retry as pair_needs_retry
 from openpredico.live.wind_pair_consumer import ready as ready_wind_pair
@@ -227,6 +228,8 @@ def main(dry_run: bool, only: list[str] | None = None) -> None:
             key = (tuple(target["groups"]), target["timezone"])
             if key not in built:
                 built[key] = build_frames(now, *key, save=not dry_run)
+                if target.get("fresh_weather"):  # latest runs, not the D-1 ones
+                    fresh_weather.apply(built[key], now, save=not dry_run)
             fc, inputs = forecast(name, built[key], predict, now)
         validate(fc, now)
         print(f"{name}: {len(fc)} steps {fc.index.min()} .. {fc.index.max()}")  # no values
