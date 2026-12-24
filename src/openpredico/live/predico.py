@@ -8,17 +8,30 @@ import os
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter, Retry
 
 QUANTILES = ("q10", "q50", "q90")
 # production since 2026-11-13; "PREDICO_PLAYGROUND_URL" for dry runs
 URL_VAR = "PREDICO_URL"
+# Predico reset connections at about half the ticks from 2026-12-23 19:00 UTC (login included),
+# so every call retries, POSTs too: a token request is harmless to repeat and a resubmission
+# replaces the same forecast. Waits 2..16 s.
+_session = requests.Session()
+_session.mount(
+    "https://",
+    HTTPAdapter(
+        max_retries=Retry(
+            total=4, backoff_factor=2, status_forcelist=[502, 503, 504], allowed_methods=None
+        )
+    ),
+)
 
 
 class Predico:
     def __init__(self, url_var: str = URL_VAR) -> None:
         url = os.environ[url_var]  # no silent fallback to production
         self.api = ("" if "://" in url else "https://") + url.rstrip("/") + "/api/v1"
-        resp = requests.post(
+        resp = _session.post(
             f"{self.api}/token",
             data={"email": os.environ["PREDICO_EMAIL"], "password": os.environ["PREDICO_PASSWORD"]},
             timeout=30,
@@ -31,7 +44,7 @@ class Predico:
         }
 
     def _get(self, path: str, **params) -> dict:
-        resp = requests.get(f"{self.api}/{path}", params=params, headers=self.headers, timeout=30)
+        resp = _session.get(f"{self.api}/{path}", params=params, headers=self.headers, timeout=30)
         resp.raise_for_status()
         return resp.json()
 
@@ -49,7 +62,7 @@ class Predico:
                     for t, v in zip(stamps, fc[q], strict=True)
                 ],
             }
-            resp = requests.post(
+            resp = _session.post(
                 f"{self.api}/market/continuous-forecasts/{resource_id}",
                 json=body,
                 headers=self.headers,
