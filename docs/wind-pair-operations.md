@@ -56,7 +56,7 @@ A GPU-enabled Modal workspace/payment setup is required; check its resource allo
   component quantiles. Incomplete/stale calibration rejects the candidate. Bounds are clipped
   to [0, capacity]. Nominal 80% coverage is not a guarantee under time dependence.
 
-The private clean seed contains regenerated historical member/ensemble forecasts and T0-fitted
+The clean seed (public, committed at `assets/wind-pair/`) contains regenerated historical member/ensemble forecasts and T0-fitted
 weather banks. Old TimesFM-derived banks, member forecasts and residuals are not included. Historical publication/revision vintages are unknown, and that is recorded in audit
 metadata. Seed actual labels use the official ENTSO-E benchmark; missing dates are fetched
 on bootstrap. New historical catch-up predictions are labelled hindcasts, never submissions.
@@ -127,10 +127,9 @@ python tools/build_wind_pair_seed.py --research-root /secure/research-outputs --
    private dataset `open-predico/live-private`. The Timestral weight licence retains its
    attribution and employer monthly-revenue condition; retain the downloaded licence files.
 
-3. Obtain the separately provided **private** `wind-pair-clean-seed.zip` and `.sha256` file from the
-   contributor. Do not commit or put them in a public release. Verify the checksum. The seed
-   is bound to the exact `configs/live/wind_pair.toml` fingerprint; changing model/data
-   parameters requires a new reviewed seed. To reproduce the artifact from the research
+3. Use the committed `assets/wind-pair/wind-pair-clean-seed.zip` (public on purpose) and verify
+   its `.sha256`. The seed is bound to the exact `configs/live/wind_pair.toml` fingerprint;
+   changing model/data parameters requires a new reviewed seed. To reproduce the artifact from the research
    caches, use the clean-refit command above (requires the research environment's pandas/numpy).
 
    ```sh
