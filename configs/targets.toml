@@ -7,14 +7,13 @@
 # intraday (optional): Predico's hourly challenges; live submits every hour, from now
 # fresh_weather (optional): Open-Meteo columns from the latest runs (live/submission/fresh_weather.py)
 # gate:   local time on D-1 when Predico closes the D+1 session
-# column: the target's column in `groups`, whose source is `truth`
+# column: the target's column in `groups`: its groups.toml source is Predico's truth
 # groups: feature groups (configs/groups.toml) the target's models see
 
 [spain_mfrr_energy]
 predico_resource = "spain_mfrr_energy"
 live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
 members = ["t0", "chronos2"]  # live models, quantiles averaged (default: t0)
-truth = "esios:10250"
 column = "mfrr_energy"
 groups = [
     "target",
@@ -37,7 +36,6 @@ test_period = ["2025-11-01", "2026-10-31"]
 predico_resource = "spain_mfrr_price"
 live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
 members = ["t0", "chronos2"]  # live models, quantiles averaged (default: t0)
-truth = "esios:2197"
 column = "mfrr_price"
 groups = [
     "target",
@@ -60,7 +58,6 @@ test_period = ["2025-11-01", "2026-10-31"]
 predico_resource = "germany_wind_50hertz_ca"
 # Predico's truth: ENTSO-E A75 B18 + B19 (offshore + onshore), 10YDE-VE-------2, each series
 # carried forward before summing (data/tso/entsoe.py)
-truth = "entsoe:A75_B18+B19"
 column = "wind_50hertz"
 groups = [
     "target_50hertz",
@@ -81,8 +78,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [germany_solar_50hertz_ca]
 predico_resource = "germany_solar_50hertz_ca"
-truth = "entsoe:A75_B16"  # Predico's truth: ENTSO-E A75 B16, 10YDE-VE-------2
-column = "solar_50hertz"
+column = "solar_50hertz"  # Predico's truth: ENTSO-E A75 B16, 10YDE-VE-------2
 groups = [
     "target_50hertz",
     "entsoe_forecasts_50hertz",
@@ -102,8 +98,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [belgium_solar_opendata_elia]
 predico_resource = "belgium_solar_opendata_elia"
-truth = "elia:solar.measured"  # Predico's truth: ods032, then ods209/ods210 Total (data/tso/elia.py)
-column = "solar_be"
+column = "solar_be"  # Predico's truth: ods032, then ods209/ods210 Total (data/tso/elia.py)
 groups = ["target_elia", "weather_be", "weather_be_d2", "weather_be_knmi", "weather_be_aifs", "weather_be_wn3", "capacity_be", "calendar"]
 live_config = "chronos3_cov_wn3_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
 members = ["chronos3"]  # live models, quantiles averaged (default: t0)
@@ -119,7 +114,7 @@ gate = "10:00"
 intraday = true
 test_period = ["2025-11-01", "2026-10-25"]  # weather benchmark v4 ends 2026-10-25
 # intraday backtest (experiment origin `Nh`): the weather run archive starts 2026-04-02; after
-# the benchmark (2026-10-25) the inputs come from the live feature archive (load_benchmark)
+# the benchmark (2026-10-25) the inputs come from the live feature archive (benchmark.load)
 intraday_test_period = ["2026-04-09", "2026-12-20"]
 # Elia's forecast (Predico's owner benchmark), scored as config elia_dayahead11h
 tso = { q10 = "tso_q10_be", q50 = "tso_q50_be", q90 = "tso_q90_be" }

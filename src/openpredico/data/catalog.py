@@ -1,6 +1,14 @@
-"""Catalog of input series: every ESIOS indicator, marked with where configs/groups.toml uses it.
+"""Catalog of candidate input series, marked with where configs/groups.toml uses them.
 
 python -m openpredico.data.catalog --out catalog/inputs.parquet [--cache esios_lists.json]
+
+Why ESIOS only: it is the one source that lists its series (~2000 indicators with names and
+descriptions), so a catalog is the way to pick features from it. ENTSO-E's REST API has a few
+document types (described in data/tso/entsoe.py and on the dashboard), Elia's datasets and the
+weather variables are few and named in groups.toml. Another source with a listing API: a fetch
+in `fetch_lists` and a loop in `build` giving rows {source, id, name, description} (its `source`
+being the groups.toml prefix, so `used` marks it); hand-written entries go in EXTRA. RULES and
+AREAS classify by ESIOS names; other sources fall to "Other" until they get rules.
 
 Five ESIOS calls in total, 2 s apart: /indicators and /offer_indicators in English and Spanish,
 plus /archives (bulk files). The dashboard's "Input features" tab reads the result from
@@ -23,7 +31,7 @@ from openpredico.data.tso.esios import BASE_URL
 
 LISTS = {"esios": "indicators", "esios_offer": "offer_indicators"}
 CALENDAR = {
-    "qh_of_day": "Quarter-hour of the local (Madrid) day, 0-99.",
+    "qh_of_day": "Quarter-hour of the target's local day, 0-99 (92/100 on DST days).",
     "weekday": "Local day of week, 0 = Monday.",
     "holiday_es": "Spanish national holiday flag (fixed dates plus Good Friday).",
     "holiday_de": "German national holiday flag (fixed dates plus Easter-based days).",

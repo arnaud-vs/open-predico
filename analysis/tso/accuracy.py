@@ -1,6 +1,6 @@
 """A target's TSO day-ahead forecast: nMAE per month and per year, any target with a `tso`.
 
-The TSO forecast (targets.toml `tso` q50; columns summed with `+`) and the truth (`truth`) are
+The TSO forecast (targets.toml `tso` q50; columns summed with `+`) and the truth (`column`) are
 fetched from their sources (groups.toml) over the whole span, not the benchmark, so the history
 goes back as far as the source does. nMAE = mean |forecast - truth| / mean capacity, over all
 quarter-hours with both values (night included) and over daylight only (truth or forecast > 0).
@@ -33,19 +33,14 @@ def series(target: str, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.DataFrame:
     t, columns = load_targets()[target], {}
     for g in load_groups().values():
         columns.update(g)
-    tso = [columns[c]["source"] for c in t["tso"]["q50"].split("+")]
-    cap = [
-        columns[c]["source"]
-        for g in t["groups"]
-        if g.startswith("capacity_")
-        for c in load_groups()[g]
-    ]
+    tso = [columns[c] for c in t["tso"]["q50"].split("+")]
+    cap = [columns[c] for g in t["groups"] if g.startswith("capacity_") for c in load_groups()[g]]
     edges = [lo, *pd.date_range(lo, hi, freq="6MS", tz="UTC")[1:], hi]
     parts = []
     for a, b in pairwise(edges):
         cache: dict = {}
         f = sum(fetch_source(s, a, b, cache) for s in tso)  # NaN if any part is missing
-        df = pd.DataFrame({"f": f, "m": fetch_source(t["truth"], a, b, cache)})
+        df = pd.DataFrame({"f": f, "m": fetch_source(columns[t["column"]], a, b, cache)})
         df["cap"] = fetch_source(cap[0], a, b, cache).ffill() if cap else float(t["capacity"])
         parts.append(df)
         time.sleep(2)  # ENTSO-E: at most one request every two seconds

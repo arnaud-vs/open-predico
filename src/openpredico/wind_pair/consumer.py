@@ -3,8 +3,8 @@
 import pandas as pd
 
 from openpredico.config import load_targets
+from openpredico.data.benchmark import TARGET_COLUMNS
 from openpredico.evaluation.backtest import clip
-from openpredico.evaluation.experiment import TARGET_COLUMNS
 from openpredico.models.baselines import slot_climatology
 from openpredico.wind_pair import bundle
 from openpredico.wind_pair.conformal import TZ

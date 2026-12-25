@@ -9,9 +9,9 @@ import requests
 from huggingface_hub.errors import RemoteEntryNotFoundError
 
 from openpredico.data import hf
+from openpredico.data.benchmark import load as load_benchmark
 from openpredico.data.groups import ARCHIVE, build, load_groups, repo
 from openpredico.data.weather import openmeteo
-from openpredico.evaluation.experiment import load_benchmark
 from openpredico.live.submission.forecast import CONTEXT_DAYS
 
 # Days refetched before an archive's frontier each run, per source; refetched values win.
@@ -56,7 +56,7 @@ def archived(g: str, start: pd.Timestamp, end: pd.Timestamp, tz: str, save: bool
     groups in the private `hf.PRIVATE`, never `benchmark`: `groups.repo`),
     extended each run: only the days from its `frontier` on, minus its sources' REVISE window,
     are fetched, and fetched values win. Old days are kept (the growing backtest set). Seeded
-    from the backtest backfill (`load_benchmark`) if there is no archive yet. `save` writes the
+    from the backtest backfill (`benchmark.load`) if there is no archive yet. `save` writes the
     archive back only when its frontier reached a later day: about one commit a day per group,
     even for hourly runs."""
     columns, where = load_groups()[g], repo(g)
@@ -109,13 +109,12 @@ def frontier(df: pd.DataFrame, columns: dict, tz: str) -> pd.Timestamp | None:
     """Start (UTC) of the first local day `df` doesn't fully hold; None if it holds nothing.
 
     The earlier of its last row with any past value and its last row with any future value, so
-    sparse columns (mFRR direct activations) don't hold it back. Columns with a `fill` are left
-    out: the fill runs past the published data.
+    sparse columns (mFRR direct activations) don't hold it back.
     """
     ends = []
     for availability in ("past", "future"):
         cols = [c for c, d in columns.items() if d["availability"] == availability]
-        if cols := [c for c in cols if c in df and "fill" not in columns[c]]:
+        if cols := [c for c in cols if c in df]:
             ends.append(df[cols].dropna(how="all").index.max())
     if not ends or any(pd.isna(e) for e in ends):
         return None

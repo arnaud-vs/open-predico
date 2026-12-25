@@ -1,17 +1,22 @@
-"""Spain's mFRR balancing energy bids (ENTSO-E 12.3.B/C) from the ENTSO-E File Library.
+"""mFRR balancing energy bids (ENTSO-E 12.3.B/C) from the ENTSO-E File Library; Spain so far.
 
-The REST API keeps ~100 days and returns 100 bids per request, so history comes from the
-File Library (Transparency Platform login in ENTSOE_USERNAME / ENTSOE_PWD).
+Separate from entsoe.py on purpose: a different service (the File Library, behind a
+Transparency Platform login in ENTSOE_USERNAME / ENTSOE_PWD, not the REST API key), different
+files (per-bid XML/CSV, not time series) and an offline step: bids become a price ladder per
+quarter-hour (`ladder`), which `groups.build` reads from disk. The REST API keeps only ~100 days
+and returns 100 bids per request, so history must come from here.
 API: https://documenter.getpostman.com/view/28274243/2sB2qgfz3W
 
-- Archive (`BalancingEnergyBidsArchives_12.3.B_C_r3/<YYYY_MM>/ES/`): one zip per quarter-hour
-  holding IEC 62325 ReserveBid_MarketDocument XML files named
+- Archive (`BalancingEnergyBidsArchives_12.3.B_C_r3/<YYYY_MM>/<area>/`): one zip per
+  quarter-hour holding IEC 62325 ReserveBid_MarketDocument XML files named
   `<Direction>_<Product>_<?>_<Status>_<n>.xml`; fetched in batches of 100 (`archive/*.zip`).
 - Current (`BalancingEnergyBids_12.3.B_C_r3.1/`): one all-Europe CSV per day, kept filtered to
-  Spain's mFRR rows (`daily/*.csv.gz`).
+  the area's mFRR rows (`daily/*.csv.gz`).
 
-    python -m openpredico.data.tso.entsoe_bids download <raw dir> 2024-12 2026-05 2026_11_01
-    python -m openpredico.data.tso.entsoe_bids ladder <raw dir> <out.parquet>
+Another area: one line in AREAS (File Library folder -> EIC code, MARI join date).
+
+    python -m openpredico.data.tso.entsoe_bids download <raw dir> 2024-12 2026-05 2026_11_01 [ES]
+    python -m openpredico.data.tso.entsoe_bids ladder <raw dir> <out.parquet> [ES]
 """
 
 import io
@@ -33,10 +38,9 @@ TOKEN_URL = "https://keycloak.tp.entsoe.eu/realms/tp/protocol/openid-connect/tok
 FMS = "https://fms.tp.entsoe.eu"
 ARCHIVE = "/TP_export/BalancingEnergyBidsArchives_12.3.B_C_r3/"
 CURRENT = "/TP_export/BalancingEnergyBids_12.3.B_C_r3.1/"
-AREA = "10YES-REE------0"
+AREAS = {"ES": ("10YES-REE------0", "2024-12-10")}  # folder -> (EIC, joins MARI)
 DEPTHS = (0, 50, 100, 200, 300, 500, 750, 1000, 1500)  # MW; 0 = first bid in merit order
 MIN_INTERVAL = 2.0  # seconds between requests (ENTSO-E rate limit)
-START = "2024-12-10"  # Spain joins MARI
 
 _last = 0.0
 _token_cache: list[str] = []
@@ -90,7 +94,7 @@ def _get(file_ids: list[str], as_zip: bool) -> bytes:
     return _fms("downloadFileContent", body)
 
 
-def download(raw: Path, first: str, last: str, last_day: str) -> None:
+def download(raw: Path, first: str, last: str, last_day: str, area: str = "ES") -> None:
     """Archive months `first`..`last` (YYYY-MM), then daily files up to `last_day` (YYYY_MM_DD).
 
     Existing files are skipped, so a rerun resumes.
@@ -98,7 +102,7 @@ def download(raw: Path, first: str, last: str, last_day: str) -> None:
     (raw / "archive").mkdir(parents=True, exist_ok=True)
     (raw / "daily").mkdir(exist_ok=True)
     for m in pd.period_range(first, last, freq="M").strftime("%Y_%m"):
-        files = [i for i in _list(f"{ARCHIVE}{m}/ES/") if i["name"].startswith("mFRR")]
+        files = [i for i in _list(f"{ARCHIVE}{m}/{area}/") if i["name"].startswith("mFRR")]
         for k in range(0, len(files), 100):  # downloadFileContent takes at most 100 ids
             dest = raw / "archive" / f"{m}_{k // 100:02d}.zip"
             if not dest.exists():
@@ -114,7 +118,7 @@ def download(raw: Path, first: str, last: str, last_day: str) -> None:
             z = zipfile.ZipFile(io.BytesIO(content))
             content = z.read(z.namelist()[0])
         df = pd.read_csv(io.BytesIO(content), sep="\t", dtype=str)
-        df[(df.AreaCode == AREA) & (df.ReserveType == "mFRR")].to_csv(dest, index=False)
+        df[(df.AreaCode == AREAS[area][0]) & (df.ReserveType == "mFRR")].to_csv(dest, index=False)
         print(day, calls, "requests", flush=True)
     print("done", calls, "requests")
 
@@ -196,7 +200,7 @@ def ladder(bids: pd.DataFrame) -> pd.DataFrame:
     return wide
 
 
-def build_ladder(raw: Path, out: Path, end: str = "2026-11-02") -> pd.DataFrame:
+def build_ladder(raw: Path, out: Path, area: str = "ES", end: str = "2026-11-02") -> pd.DataFrame:
     """Ladder from every raw file, one file at a time, on the 15-min UTC grid (index `time`).
 
     Both sources hold Standard mFRR SA and SA & DA bids (both are offered for scheduled
@@ -212,7 +216,7 @@ def build_ladder(raw: Path, out: Path, end: str = "2026-11-02") -> pd.DataFrame:
         print(f"{path.name}: {len(bids)} bids", flush=True)
     df = pd.concat(parts).sort_index()
     df = df[~df.index.duplicated()]  # archive and daily overlap on 2026-04-30
-    grid = pd.date_range(START, end, freq="15min", inclusive="left", tz="UTC", name="time")
+    grid = pd.date_range(AREAS[area][1], end, freq="15min", inclusive="left", tz="UTC", name="time")
     df = df.reindex(grid)
     df.to_parquet(out)
     print(f"{n} bids, {df.bid_up_p0.notna().sum()} quarter-hours with up bids")
@@ -229,4 +233,4 @@ if __name__ == "__main__":
     if cmd == "download":
         download(Path(raw), *rest)
     else:
-        build_ladder(Path(raw), Path(rest[0]))
+        build_ladder(Path(raw), Path(rest[0]), *rest[1:])

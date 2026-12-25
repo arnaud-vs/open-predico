@@ -1,6 +1,6 @@
 """Spain mFRR: do quantile-averaged ensembles of the backtested TSFMs beat the live t0-gamma?
 
-Reads the published backtest predictions (benchmark/predictions/backtest/<config>/<target>.parquet),
+Reads the published backtest predictions (benchmark/predictions/dayahead/<config>/<target>.parquet),
 averages q10/q50/q90 over every combination of 2-3 members (the live Belgian recipe), and scores
 them with Predico's daily metrics on the days every candidate covers. Ratios are to the live
 config (forecast.CONFIG). TimesFM 3 and TimeH2O weights are non-commercial: benchmark only.
@@ -36,7 +36,7 @@ def main() -> None:
         preds = {}
         for c in CANDIDATES:
             try:
-                preds[c] = download("benchmark", f"predictions/backtest/{c}/{target}.parquet")
+                preds[c] = download("benchmark", f"predictions/dayahead/{c}/{target}.parquet")
             except Exception:  # not backtested on this target
                 print(f"{target}: no {c}")
         common = sorted(set.intersection(*(set(p.index) for p in preds.values())))

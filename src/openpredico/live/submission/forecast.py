@@ -10,8 +10,8 @@ from collections.abc import Callable
 import pandas as pd
 
 from openpredico.config import live_targets
+from openpredico.data.benchmark import CATEGORICAL, features
 from openpredico.evaluation.backtest import clip, cut_past
-from openpredico.evaluation.experiment import CATEGORICAL, features
 from openpredico.models.baselines import slot_climatology
 from openpredico.models.ensemble import mean
 from openpredico.models.tsfm import chronos, t0

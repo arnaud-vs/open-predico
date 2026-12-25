@@ -21,15 +21,16 @@ from huggingface_hub.hf_api import RepoFile
 from huggingface_hub.utils.sha import git_hash
 
 from openpredico.config import load_targets
+from openpredico.data.benchmark import TARGET_COLUMNS
+from openpredico.data.benchmark import load as load_benchmark
 from openpredico.data.catalog import CALENDAR
 from openpredico.data.groups import load_groups
 from openpredico.data.hf import ORG, download
 from openpredico.data.weather import openmeteo
-from openpredico.evaluation.experiment import TARGET_COLUMNS, load_benchmark
 from openpredico.evaluation.metrics import daily_scores
 
 HERE = Path(__file__).parent
-PREFIX = "predictions/backtest/"
+PREFIX = "predictions/dayahead/"
 BASELINE = "slot_climatology_28d"
 # Dashboard markets (app.js MARKETS) and the short name of each target inside the page.
 MARKETS = {

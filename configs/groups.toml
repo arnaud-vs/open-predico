@@ -5,8 +5,10 @@
 #                "entsoe:<document>_<psr>" (ENTSO-E REST API, data/tso/entsoe.py)
 #                or "openmeteo:<area>.<variable>" (weather forecasts, data/weather/openmeteo.py)
 #                or "elia:solar.<field>" (Elia Open Data, Belgium total, data/tso/elia.py)
-#   geo          ESIOS geo_id, for indicators published for several geos
-#   fill         value for missing quarter-hours (none = keep NaN)
+#   geo          ESIOS: geo_id, for indicators published for several geos
+#                ENTSO-E: area EIC code (required), e.g. 10YDE-VE-------2 = 50Hertz
+#   fill         value a model sees for a missing quarter-hour (benchmark.features; the data
+#                keeps NaN), e.g. 0 where ESIOS omits the zero quarter-hours of sparse series
 #   availability "future" = known for the target day before the gate
 #                "past"   = only known up to the forecast origin
 #   lag          publication lag of a past column, e.g. "30min" (default: PUBLICATION_LAG, 2 h)
@@ -16,15 +18,15 @@ mfrr_energy = { source = "esios:10250", fill = 0, availability = "past" }
 mfrr_price = { source = "esios:2197", availability = "past" }  # fill: bid mid-price, pending
 
 [mfrr]
-mfrr_abs_volume = { source = "esios:10055", availability = "past" }
+mfrr_abs_volume = { source = "esios:10055", fill = 0, availability = "past" }
 mfrr_down = { source = "esios:10394", fill = 0, availability = "past" }  # ESIOS omits zeros; up - down == target
 mfrr_up = { source = "esios:10395", fill = 0, availability = "past" }
-mfrr_inelastic_requested_up = { source = "esios:2184", availability = "past" }
-mfrr_inelastic_requested_down = { source = "esios:2185", availability = "past" }
-mfrr_direct_requested_up = { source = "esios:2188", availability = "past" }
-mfrr_direct_requested_down = { source = "esios:2189", availability = "past" }
-mfrr_inelastic_covered_up = { source = "esios:2192", availability = "past" }
-mfrr_inelastic_covered_down = { source = "esios:2193", availability = "past" }
+mfrr_inelastic_requested_up = { source = "esios:2184", fill = 0, availability = "past" }
+mfrr_inelastic_requested_down = { source = "esios:2185", fill = 0, availability = "past" }
+mfrr_direct_requested_up = { source = "esios:2188", fill = 0, availability = "past" }
+mfrr_direct_requested_down = { source = "esios:2189", fill = 0, availability = "past" }
+mfrr_inelastic_covered_up = { source = "esios:2192", fill = 0, availability = "past" }
+mfrr_inelastic_covered_down = { source = "esios:2193", fill = 0, availability = "past" }
 
 [mfrr_bids]  # ENTSO-E 12.3.B/C, Spain's available mFRR bids; published after delivery
 bid_up_mw = { source = "entsoe_bids:bid_up_mw", availability = "past" }
@@ -92,18 +94,18 @@ holiday_es = { source = "calendar:holiday_es", availability = "future" }
 
 # --- 50Hertz control area (ENTSO-E 10YDE-VE-------2): germany_wind/solar_50hertz_ca ---
 [target_50hertz]  # ENTSO-E A75 actual generation, MW: Predico's truth for both targets
-wind_50hertz = { source = "entsoe:A75_B18+B19", availability = "past" }  # offshore + onshore
-solar_50hertz = { source = "entsoe:A75_B16", availability = "past" }
-wind_50hertz_offshore = { source = "entsoe:A75_B18", availability = "past" }
-wind_50hertz_onshore = { source = "entsoe:A75_B19", availability = "past" }
+wind_50hertz = { source = "entsoe:A75_B18+B19", geo = "10YDE-VE-------2", availability = "past" }  # offshore + onshore
+solar_50hertz = { source = "entsoe:A75_B16", geo = "10YDE-VE-------2", availability = "past" }
+wind_50hertz_offshore = { source = "entsoe:A75_B18", geo = "10YDE-VE-------2", availability = "past" }
+wind_50hertz_onshore = { source = "entsoe:A75_B19", geo = "10YDE-VE-------2", availability = "past" }
 
 [entsoe_forecasts_50hertz]  # ENTSO-E day-ahead forecasts, MW
 # A69 is due by 18:00 D-1 (after the 15:00 gate; not yet out at 10:12 on 2026-11-08): past only
-wind_offshore_forecast_50hertz = { source = "entsoe:A69_B18", availability = "past" }
-wind_onshore_forecast_50hertz = { source = "entsoe:A69_B19", availability = "past" }
-solar_forecast_50hertz = { source = "entsoe:A69_B16", availability = "past" }
+wind_offshore_forecast_50hertz = { source = "entsoe:A69_B18", geo = "10YDE-VE-------2", availability = "past" }
+wind_onshore_forecast_50hertz = { source = "entsoe:A69_B19", geo = "10YDE-VE-------2", availability = "past" }
+solar_forecast_50hertz = { source = "entsoe:A69_B16", geo = "10YDE-VE-------2", availability = "past" }
 # A65 is due by 10:00 D-1 (2 h before the day-ahead auction; out by 10:12 on 2026-11-08)
-load_forecast_50hertz = { source = "entsoe:A65", availability = "future" }
+load_forecast_50hertz = { source = "entsoe:A65", geo = "10YDE-VE-------2", availability = "future" }
 
 [weather_50hertz]  # Open-Meteo ECMWF IFS, 00 UTC run of D-1 (data/weather/openmeteo.py), area means
 wind_speed_100m = { source = "openmeteo:land.wind_speed_100m", availability = "future" }  # m/s

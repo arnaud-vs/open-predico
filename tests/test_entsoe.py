@@ -26,19 +26,19 @@ def test_a03_carry_forward_per_series_then_sum(monkeypatch):
         # onshore: published up to 01:00 only
         "B19": doc(("2026-01-01T00:00Z", "2026-01-01T01:00Z", "PT15M", {1: 10})),
     }
-    monkeypatch.setattr(entsoe, "_get", lambda document, psr, start, end: xml[psr])
-    b18 = entsoe.fetch("A75_B18", "2026-01-01", "2026-01-01 05:00")
+    monkeypatch.setattr(entsoe, "_get", lambda area, document, psr, start, end: xml[psr])
+    b18 = entsoe.fetch("A75_B18", "2026-01-01", "2026-01-01 05:00", area="x")
     assert list(b18.iloc[:8]) == [1, 1, 1, 2, 2, 2, 2, 2]  # A03 repeats
     assert list(b18.iloc[8:16]) == [2] * 4 + [3] * 4  # gap carried forward, hourly repeated
     assert b18.iloc[16:].isna().all()  # nothing published after 04:00: stays NaN
-    wind = entsoe.fetch("A75_B18+B19", "2026-01-01", "2026-01-01 05:00")
+    wind = entsoe.fetch("A75_B18+B19", "2026-01-01", "2026-01-01 05:00", area="x")
     assert list(wind.iloc[:4]) == [11, 11, 11, 12] and wind.iloc[4:].isna().all()
 
 
 def test_fetch_empty_range_needs_no_request():
     from openpredico.data.tso import entsoe
 
-    s = entsoe.fetch("A75_B18+B19", "2026-11-10", "2026-11-09")  # publish before D+1 starts
+    s = entsoe.fetch("A75_B18+B19", "2026-11-10", "2026-11-09", area="x")  # before D+1 starts
     assert s.empty
 
 
@@ -47,7 +47,7 @@ def test_group_build_fetches_each_psr_once(monkeypatch):
 
     calls = []
 
-    def get(document, psr, start, end):
+    def get(area, document, psr, start, end):
         calls.append(psr)
         return doc(("2026-01-01T00:00Z", "2026-01-01T01:00Z", "PT15M", {1: 1}))
 

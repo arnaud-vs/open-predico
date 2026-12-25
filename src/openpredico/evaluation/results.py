@@ -1,15 +1,16 @@
 """Score backtest prediction files into `results/<target>/<product>/<config>.csv`, a row a day.
 
-Products: `dayahead` (D+1) and `intraday` (configs named `..._intraday<N>h`: a time appears once
-per challenge covering it, so a day's score pools every lead, Predico's way). Prediction files
-hold q10/q50/q90 and the truth `obs` on a UTC index, one per config and target, at
-`predictions/<HF folder>/<config>/<target>.parquet` in the `open-predico/benchmark` dataset.
-ponytail: D+1 predictions keep the HF folder name `backtest/` (the dashboard reads it).
+Products: `dayahead` (D+1) and `intraday` (a time appears once per challenge covering it, so a
+day's score pools every lead, Predico's way). Prediction files hold q10/q50/q90 and the truth
+`obs` on a UTC index, one per config and target, at
+`predictions/<product>/<config>/<target>.parquet` locally (`--from`) or in the
+`open-predico/benchmark` dataset (same layout).
 
-    uv run python -m openpredico.evaluation.results <config> [<prediction dir>]
+    uv run python -m openpredico.evaluation.results <config> [--product intraday] \
+        [--from predictions]
 """
 
-import sys
+import argparse
 from pathlib import Path
 
 import pandas as pd
@@ -22,31 +23,19 @@ from openpredico.evaluation.metrics import daily_scores
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 
 
-HF_FOLDER = {"dayahead": "backtest", "intraday": "intraday"}
-
-
-def product(config: str) -> str:
-    return "intraday" if "_intraday" in config else "dayahead"
-
-
-def folder(config: str) -> str:
-    """The config's prediction folder on HF."""
-    return HF_FOLDER[product(config)]
-
-
 def score(preds: pd.DataFrame, tz: str = "Europe/Madrid") -> pd.DataFrame:
     """Daily scores of one prediction file (days in `tz`); the `obs` column is the truth."""
     obs = preds.obs[~preds.index.duplicated()]  # intraday: one row per (origin, time)
     return daily_scores(preds[["q10", "q50", "q90"]], obs, tz)
 
 
-def results(config: str, local_dir: Path | None = None) -> pd.DataFrame:
+def results(config: str, product: str, local_dir: Path | None = None) -> pd.DataFrame:
     """Daily scores for every target of `config`, from `local_dir` if given, else from HF."""
     out = []
     files = [] if local_dir else HfApi().list_repo_files(f"{ORG}/benchmark", repo_type="dataset")
     for target, t in load_targets().items():
-        path = f"predictions/{folder(config)}/{config}/{target}.parquet"
-        local = local_dir / config / f"{target}.parquet" if local_dir else None
+        path = f"predictions/{product}/{config}/{target}.parquet"
+        local = local_dir / product / config / f"{target}.parquet" if local_dir else None
         if local and local.exists():
             preds = pd.read_parquet(local)
         elif path in files:
@@ -61,10 +50,14 @@ def results(config: str, local_dir: Path | None = None) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    config = sys.argv[1]
-    local = Path(sys.argv[2]) if len(sys.argv) > 2 else None
-    for target, df in results(config, local).groupby("target"):
-        where = RESULTS / target / product(config)
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("config")
+    p.add_argument("--product", choices=("dayahead", "intraday"), default="dayahead")
+    p.add_argument("--from", dest="local", type=Path, help="local prediction dir (else HF)")
+    a = p.parse_args()
+    for target, df in results(a.config, a.product, a.local).groupby("target"):
+        where = RESULTS / target / a.product
         where.mkdir(parents=True, exist_ok=True)
-        df.drop(columns="target").to_csv(where / f"{config}.csv", index=False, float_format="%.4f")
-        print("wrote", where / f"{config}.csv")
+        csv = where / f"{a.config}.csv"
+        df.drop(columns="target").to_csv(csv, index=False, float_format="%.4f")
+        print("wrote", csv)

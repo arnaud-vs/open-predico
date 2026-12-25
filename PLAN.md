@@ -37,9 +37,9 @@ model matches; `members` lists the averaged models.
   (`future`: known for the target day before the gate; `past`: only up to the origin, minus a
   publication `lag`, default 2 h). CI fails on duplicate sources or column names.
 - **Benchmark** on HF `open-predico/benchmark`, versioned folders that only add groups
-  (`load_benchmark` takes each from the latest). v1 Spain, v2 50Hertz, later Belgium; licensed
+  (`benchmark.load` takes each from the latest). v1 Spain, v2 50Hertz, later Belgium; licensed
   groups (WN3) in the private `weather-private`. History from 2024-12-10 (Spain joins MARI).
-  After a group's benchmark span, `load_benchmark` appends the live feature archive (exact
+  After a group's benchmark span, `benchmark.load` appends the live feature archive (exact
   vintages as live fetched them), so backtests can run up to yesterday.
 - **Live feature archive** `<repo>/archive/<group>.parquet`, extended every run from its frontier
   minus a revision window (ESIOS 7 d, Elia 7, ENTSO-E 35, Open-Meteo 0); only a missing file
@@ -61,14 +61,14 @@ model matches; `members` lists the averaged models.
   Open-Meteo run, WN3 on its D-1 run). D+N: one more wrapper when Elia's rules are known.
 - **Test periods:** D+1 2025-11-01 to 2026-10-31 (Belgium to 10-25), one year, no validation split.
   Intraday Belgium 2026-04-09 to 2026-12-20 (run archive starts 2026-04-02).
-- **Configs:** one `experiment` run (model repo, context, origin, dropped columns), named
-  `<model>_<cov|uni>[_<variant>]_ctx<days>[_intraday<N>h]`. Repo `tso` scores the TSO's forecast,
-  `slot_climatology` the baseline; `evaluation.ensemble` averages saved members.
+- **Configs:** one `experiment` run (named options: model, context, product, origin/every, drop),
+  labelled `<model>_<cov|uni>[_<variant>]_ctx<days>[_intraday<N>h]`. Model `tso` scores the TSO's
+  forecast, `slot_climatology` the baseline; `evaluation.ensemble` averages saved members.
 - **Metrics** (Predico's): daily RMSE on q50, Winkler on q10/q90 (alpha 0.2); diagnostics MAE,
   pinball, coverage. Missing truth drops out of the day (Predico's rule unconfirmed).
 - **Official results:** `results/<target>/<product>/<config>.csv` in git, predictions on HF
-  (`predictions/backtest/` = D+1, kept for the dashboard; `predictions/intraday/`). GPU runs on
-  Modal (`evaluation/modal_app.py`, separate app, ~$0.80/h L4: estimate before, check after).
+  (`predictions/<product>/<config>/`, the local layout too). GPU runs on Modal
+  (`evaluation/modal_app.py`, separate app, ~$0.80/h L4: estimate before, check after).
 
 ## Models
 
@@ -125,9 +125,9 @@ No input values or other forecasters' data are shown.
 ## Adding a target
 
 An entry in targets.toml plus its groups in groups.toml; `live = false` keeps it out of live.
-Spain-specific code left: `groups.to_grid` (ESIOS hourly to 15-min) and the mFRR zero fill in
-`experiment.features`. Fast past columns set their own `lag`. No new cron: `tick` acts on every
-target's session. A new product needs a backtest wrapper, a `results.product` suffix and a session
+Spain-specific code left: `groups.to_grid` (ESIOS hourly to 15-min). Areas are groups.toml `geo`
+(ESIOS geo id, ENTSO-E EIC), zero fills groups.toml `fill`. Fast past columns set their own `lag`. No new cron: `tick` acts on every
+target's session. A new product needs a backtest wrapper, a `--product` choice and a session
 rule (AGENTS.md > Workflows).
 
 ## Next

@@ -7,11 +7,14 @@ open items: read the parts you touch before changing anything, and update it in 
 ## Map
 
 ```
-configs/targets.toml     targets: Predico resource, truth, groups, origin/gate, test periods, live model
-configs/groups.toml      feature columns, one line each: source, availability (future|past), lag
+configs/targets.toml     targets: Predico resource, column (= truth), groups, origin/gate, test periods,
+                         live model
+configs/groups.toml      feature columns, one line each: source, geo (area), availability, lag, fill
 src/openpredico/
-  data/                  groups.py (builds any group), hf.py (storage), catalog.py (ESIOS catalog)
-    tso/                 esios.py, entsoe.py, entsoe_bids.py (File Library, Spain bids), elia.py
+  data/                  groups.py (builds any group), benchmark.py (HF benchmark + live tail ->
+                         model inputs, backtest and live), hf.py (storage), catalog.py (ESIOS list)
+    tso/                 esios.py, entsoe.py (REST, any area), entsoe_bids.py (File Library bids),
+                         elia.py
     weather/             openmeteo.py, weathernext.py (licensed: private only), runs.py (run archive,
                          which run a forecast may read)
   models/                baselines.py, ensemble.py (quantile mean, live and backtest), tsfm/ (adapters)
@@ -35,12 +38,13 @@ docs/                    operator guides (public: no secrets, ids only)
 ```bash
 uv sync [--extra t0 --extra chronos]          # TSFMs are optional extras
 uv run pytest && uv run ruff check . && uv run ruff format --check .
-# one backtest config -> predictions/<config>/<target>.parquet, then its scores
-uv run python -m openpredico.evaluation.experiment <config> <repo|tso|slot_climatology> <ctx days> \
-    predictions [cpu] [drop] [origin HH:MM | Nh for intraday] [targets]
-uv run --with modal modal run src/openpredico/evaluation/modal_app.py --config ... --repo ...  # L4
-uv run python -m openpredico.evaluation.results <config> predictions
-uv run python -m openpredico.evaluation.ensemble <config> predictions <member> <member>
+# one backtest config -> predictions/<product>/<config>/<target>.parquet, then its scores
+uv run python -m openpredico.evaluation.experiment <config> --model <hf repo|tso|slot_climatology> \
+    --context 90 [--product dayahead|intraday] [--origin HH:MM] [--every 3h] [--drop c1,c2|all] \
+    [--targets t1,t2]
+uv run --with modal modal run src/openpredico/evaluation/modal_app.py --config ... --model ...  # L4
+uv run python -m openpredico.evaluation.results <config> [--product intraday] --from predictions
+uv run python -m openpredico.evaluation.ensemble <config> <member> <member> [--product ...]
 ```
 
 Live (maintainer's OK first; credentials only via the maintainer's shell): dry run
@@ -52,20 +56,23 @@ you changed. Never deploy `wind_pair/modal_app.py` without asking.
 
 - **Backtest a model:** adapter in `models/tsfm/` (`load`, `make_predict`), map its HF org in
   `experiment.ADAPTERS`, run `experiment` (GPU: `evaluation/modal_app.py`; estimate the cost
-  first), score with `results`, upload predictions to `benchmark/predictions/<backtest|intraday>/`.
+  first), score with `results`, upload predictions to `benchmark/predictions/<product>/<config>/`
+  (the local layout).
   Config name: `<model>_<cov|uni>[_<variant>]_ctx<days>[_intraday<N>h]`.
 - **Add a feature:** one line in groups.toml (new source kind: one client in `data/tso|weather/`
-  plus a branch in `groups._column`); rebuild the benchmark version; ablate before going live.
+  plus a branch in `groups._column`; areas go in `geo`, not code); rebuild the benchmark version;
+  ablate before going live.
 - **Add a target or product:** PLAN.md > Adding a target. A new product (e.g. D+N) is a wrapper in
-  `backtest.py` (origins + scored window), a name suffix in `results.product`, a session rule in
-  `submission/schedule.py`.
+  `backtest.py` (origins + scored window), a `--product` choice in `experiment` (and `results`,
+  `ensemble`), a session rule in `submission/schedule.py`.
 - **Change the live model:** backtest it first; set `live_config`/`members` in targets.toml; dry
   run; deploy; record the decision with numbers in PLAN.md.
 
 ## Rules
 
 - **No lookahead.** Past columns only up to the origin minus their publication lag
-  (`backtest.cut_past`), future columns only from runs out at the origin. Never fill truth.
+  (`backtest.cut_past`), future columns only from runs out at the origin. Never fill truth beyond
+  Predico's own rule (groups.toml `fill`, applied in `benchmark.features` only).
 - **Rate limits.** ESIOS: one request per second, bulk over paging (it blocks IPs). ENTSO-E: one
   per 2 s. Open-Meteo free tier: 5000 calls/h. BigQuery (WN3): dry-run estimate before a query.
 - **Secrets and privacy.** Never print secrets, forecast values or token-bearing URLs. Live

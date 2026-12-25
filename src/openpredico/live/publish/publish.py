@@ -30,9 +30,9 @@ from huggingface_hub import HfApi
 
 from openpredico.config import live_targets
 from openpredico.data import hf
-from openpredico.data.groups import build, fetch_source, load_groups
+from openpredico.data.benchmark import TARGET_COLUMNS, tso_forecast
+from openpredico.data.groups import build, column, fetch_source, load_groups
 from openpredico.evaluation.backtest import LAGS, PUBLICATION_LAG
-from openpredico.evaluation.experiment import TARGET_COLUMNS, tso_forecast
 from openpredico.live.predico import Predico
 from openpredico.live.submission.forecast import CONFIG
 from openpredico.models.baselines import slot_climatology
@@ -183,7 +183,8 @@ def main(full: bool = False) -> None:
         if out.empty:
             continue  # nothing newly gated: what is published stays
         begin = (out.index.min() if start is None else start).tz_convert("UTC")
-        truth = fetch_source(t["truth"], *(x.tz_localize(None).isoformat() for x in (begin, now)))
+        span = (x.tz_localize(None).isoformat() for x in (begin, now))
+        truth = fetch_source(column(t["column"]), *span)
         measured = out.index < now - lag
         obs = truth.reindex(out.index)
         if t["unit"] == "MWh":

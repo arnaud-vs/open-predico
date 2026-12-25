@@ -120,15 +120,14 @@ def test_predictor_averages_members_and_loads_each_once(monkeypatch):
 
 
 def test_wn3_archive_is_private_and_a_bigquery_failure_drops_it(monkeypatch):
-    from openpredico.data import groups
+    from openpredico.data import benchmark, groups
     from openpredico.data.weather import weathernext
-    from openpredico.evaluation import experiment
     from openpredico.live.archive import features as archive
 
     tz, name = "Europe/Brussels", "belgium_solar_opendata_elia"
-    targets = experiment.load_targets()
+    targets = benchmark.load_targets()
     assert "weather_be_wn3" in targets[name]["groups"]  # live since 2026-11-22 (PLAN.md)
-    monkeypatch.setattr(experiment, "load_targets", lambda: targets)
+    monkeypatch.setattr(benchmark, "load_targets", lambda: targets)
     monkeypatch.setattr(live_forecast, "live_targets", lambda: targets)
     idx = pd.date_range("2026-08-01", "2026-11-15 23:00", freq="15min", tz="UTC", inclusive="left")
     repos = []

@@ -1,4 +1,4 @@
-"""ENTSO-E Transparency Platform REST API: 50Hertz control-area series on the 15-min UTC grid.
+"""ENTSO-E Transparency Platform REST API: one area's series on the 15-min UTC grid.
 
 Needs a free API key in the ENTSOE_API_KEY environment variable.
 API: https://documenter.getpostman.com/view/7009892/2s93JtP3F6
@@ -6,7 +6,8 @@ API: https://documenter.getpostman.com/view/7009892/2s93JtP3F6
 Keys (`entsoe:<key>` in groups.toml): `<document>_<psr>` with psr codes joined by `+` to sum,
 or `<document>` alone for load. A75 = actual generation per production type, A69 = day-ahead
 wind and solar forecast, A65 = day-ahead total load forecast; B16 solar, B18 wind offshore,
-B19 wind onshore. `A75_B18+B19` is Predico's 50Hertz wind truth.
+B19 wind onshore. `A75_B18+B19` is Predico's 50Hertz wind truth. The area is an EIC code
+(groups.toml `geo`), e.g. 10YDE-VE-------2 = 50Hertz control area.
 
 Predico's rule (50Hertz program page): curveType A03 omits positions that repeat the previous
 value, so each series is carried forward on the 15-min grid, then summed. Carrying forward stops
@@ -21,8 +22,6 @@ import pandas as pd
 import requests
 
 BASE_URL = "https://web-api.tp.entsoe.eu/api"
-# ponytail: one area, 50Hertz. Make it a per-column setting when another area arrives.
-AREA = "10YDE-VE-------2"
 PROCESS = {"A75": "A16", "A69": "A01", "A65": "A01"}  # realised, day-ahead, day-ahead
 DOMAIN = {"A75": "in_Domain", "A69": "in_Domain", "A65": "outBiddingZone_Domain"}
 CHUNK = pd.DateOffset(years=1)  # the API's longest range per request
@@ -34,7 +33,12 @@ _last = 0.0
 
 
 def fetch(
-    key: str, start: str | pd.Timestamp, end: str | pd.Timestamp, cache: dict | None = None
+    key: str,
+    start: str | pd.Timestamp,
+    end: str | pd.Timestamp,
+    cache: dict | None = None,
+    *,
+    area: str,
 ) -> pd.Series:
     """One `entsoe:` source over UTC [start, end), MW on the 15-min grid; NaN where unpublished.
 
@@ -47,9 +51,9 @@ def fetch(
     cache = {} if cache is None else cache
     parts = []
     for psr in psrs.split("+"):
-        k = ("entsoe", document, psr, start, end)
+        k = ("entsoe", area, document, psr, start, end)
         if k not in cache:
-            cache[k] = _fetch_psr(document, psr or None, start, end)
+            cache[k] = _fetch_psr(area, document, psr or None, start, end)
         parts.append(cache[k])
     if any(p.empty for p in parts):
         return pd.Series(float("nan"), index=grid, name=key)
@@ -57,10 +61,12 @@ def fetch(
     return sum(p.reindex(grid) for p in parts).rename(key)
 
 
-def _fetch_psr(document: str, psr: str | None, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+def _fetch_psr(
+    area: str, document: str, psr: str | None, start: pd.Timestamp, end: pd.Timestamp
+) -> pd.Series:
     parts, t = [], start
     while t < end:
-        parts.append(parse(_get(document, psr, t, min(t + CHUNK, end))))
+        parts.append(parse(_get(area, document, psr, t, min(t + CHUNK, end))))
         t += CHUNK
     if not parts:  # empty range, e.g. truth for days that haven't started
         return pd.Series(dtype=float)
@@ -72,7 +78,9 @@ def _fetch_psr(document: str, psr: str | None, start: pd.Timestamp, end: pd.Time
     return s.reindex(pd.date_range(s.index[0], s.index[-1], freq=STEP, name="time")).ffill()
 
 
-def _get(document: str, psr: str | None, start: pd.Timestamp, end: pd.Timestamp) -> bytes:
+def _get(
+    area: str, document: str, psr: str | None, start: pd.Timestamp, end: pd.Timestamp
+) -> bytes:
     global _last
     time.sleep(max(0.0, _last + MIN_INTERVAL - time.time()))
     _last = time.time()
@@ -80,7 +88,7 @@ def _get(document: str, psr: str | None, start: pd.Timestamp, end: pd.Timestamp)
         "securityToken": os.environ["ENTSOE_API_KEY"],
         "documentType": document,
         "processType": PROCESS[document],
-        DOMAIN[document]: AREA,
+        DOMAIN[document]: area,
         "periodStart": start.strftime("%Y%m%d%H%M"),
         "periodEnd": end.strftime("%Y%m%d%H%M"),
     }

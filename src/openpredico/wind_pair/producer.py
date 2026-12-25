@@ -22,6 +22,7 @@ from openpredico.wind_pair import weather as wind_weather
 from openpredico.wind_pair.conformal import TZ, calibrate, day_grid
 
 CONFIG_PATH = CONFIGS / "live/wind_pair.toml"
+AREA_50HZ = "10YDE-VE-------2"  # 50Hertz control area
 PIPELINE = "wind_pair_t0_timestral_six_v1"
 
 
@@ -145,7 +146,9 @@ def _actuals(root):
     )
     end = now.ceil("15min")
     try:
-        on, off = [entsoe.fetch(f"A75_{code}", start, end) for code in ("B19", "B18")]
+        on, off = [
+            entsoe.fetch(f"A75_{code}", start, end, area=AREA_50HZ) for code in ("B19", "B18")
+        ]
     except Exception as error:
         raise RuntimeError(f"ENTSOE wind acquisition failed ({type(error).__name__})") from None
     received = pd.Timestamp.now(tz="UTC")

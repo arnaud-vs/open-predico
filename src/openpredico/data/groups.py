@@ -42,6 +42,8 @@ def load_groups(path: Path = CONFIGS / "groups.toml") -> dict[str, dict]:
                 raise ValueError(f"{where}: availability must be one of {sorted(AVAILABILITY)}")
             if c["source"].split(":")[0] not in PREFIXES:
                 raise ValueError(f"{where}: source prefix must be one of {sorted(PREFIXES)}")
+            if c["source"].startswith("entsoe:") and "geo" not in c:
+                raise ValueError(f"{where}: entsoe sources need geo (area EIC code)")
             if name in seen_columns:
                 raise ValueError(f"{where}: duplicate column name")
             source = (c["source"], c.get("geo"))
@@ -64,7 +66,7 @@ def repo(group: str) -> str:
 def build(
     group: str, start: str, end: str, tz: str = TZ, lenient: bool = False, raw: dict | None = None
 ) -> pd.DataFrame:
-    """One group's columns on the 15-min UTC grid [start, end), with `fill` applied.
+    """One group's columns on the 15-min UTC grid [start, end), as published (`fill`: features).
 
     `tz`: the target's time zone, for `calendar:` columns. `lenient` (live runs): a column whose
     source fails is left out instead of failing the build; TSFMs take any covariate set. `raw`:
@@ -82,8 +84,7 @@ def build(
             if not lenient:
                 raise
             print(f"{group}.{name}: left out, source failed ({type(e).__name__})")  # no URL
-    fills = {name: c["fill"] for name, c in columns.items() if name in df and "fill" in c}
-    return df.fillna(fills)
+    return df
 
 
 def _column(c: dict, raw: dict, grid: pd.DatetimeIndex, start, end, tz: str) -> pd.Series:
@@ -93,7 +94,7 @@ def _column(c: dict, raw: dict, grid: pd.DatetimeIndex, start, end, tz: str) -> 
     if prefix == "entsoe_bids":
         return entsoe_bids.to_series(key, BIDS_LADDER).reindex(grid)
     if prefix in ("entsoe", "elia"):
-        return fetch_source(c["source"], start, end, raw)  # already on the grid
+        return fetch_source(c, start, end, raw)  # already on the grid
     if prefix == "openmeteo":
         area, variable = key.split(".")
         # one request per day for every area and variable of the same run
@@ -125,18 +126,23 @@ def _once(raw: dict, key: str, fetch):
     return raw[key]
 
 
-def fetch_source(source: str, start: str, end: str, cache: dict | None = None) -> pd.Series:
-    """One `esios:`, `entsoe:` or `elia:` series over UTC [start, end), native resolution.
-
-    `cache`: requests already made in this build (`entsoe:` and `elia:` only)."""
-    prefix, key = source.split(":")
+def fetch_source(c: dict, start: str, end: str, cache: dict | None = None) -> pd.Series:
+    """One `esios:`, `entsoe:` or `elia:` column (its groups.toml definition, `column(name)`) over
+    UTC [start, end), native resolution. `cache`: requests already made in this build (`entsoe:`
+    and `elia:` only)."""
+    prefix, key = c["source"].split(":")
     if prefix == "esios":
-        return esios.fetch(int(key), start, end)
+        return esios.fetch(int(key), start, end, c.get("geo"))
     if prefix == "entsoe":
-        return entsoe.fetch(key, start, end, cache)
+        return entsoe.fetch(key, start, end, cache, area=c["geo"])
     if prefix == "elia":
         return elia.fetch(key, start, end, cache)
-    raise ValueError(f"no fetcher for source {source!r}")
+    raise ValueError(f"no fetcher for source {c['source']!r}")
+
+
+def column(name: str) -> dict:
+    """A column's groups.toml definition, whatever its group."""
+    return next(g[name] for g in load_groups().values() if name in g)
 
 
 def to_grid(s: pd.Series, grid: pd.DatetimeIndex) -> pd.Series:
@@ -160,7 +166,7 @@ def qh_of_day(grid: pd.DatetimeIndex, tz: str = TZ) -> pd.Index:
 
 
 def weekday(grid: pd.DatetimeIndex, tz: str = TZ) -> pd.Index:
-    return grid.tz_convert(tz).weekday  # Monday = 0
+    return grid.tz_convert(tz).day_of_week  # Monday = 0
 
 
 def _holidays(local: pd.DatetimeIndex, fixed: list, easter_offsets: list) -> pd.Index:

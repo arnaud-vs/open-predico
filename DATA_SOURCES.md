@@ -82,7 +82,7 @@ diffuse = global - direct).
   estimate + 10% and `fetch` stops when one bills over 1 GB. Never query without the
   `init_time` filter. The 2026-04-03 to 2026-11-21 backfill (468 runs) billed 32 GB.
 - **Licence:** no redistribution: the groups live in the private dataset `weather-private`
-  (`groups.py` routes every group with a `weathernext:` column there); `load_benchmark` reads
+  (`groups.py` routes every group with a `weathernext:` column there); `benchmark.load` reads
   it when the login can, else leaves the groups out.
 
 ## Elia Open Data
