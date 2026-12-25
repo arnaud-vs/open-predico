@@ -1,0 +1,6 @@
+product = "dayahead"
+drop = []
+targets = ["belgium_solar_opendata_elia"]
+name = "slot_climatology_28d"
+model = "slot_climatology"
+context = 28

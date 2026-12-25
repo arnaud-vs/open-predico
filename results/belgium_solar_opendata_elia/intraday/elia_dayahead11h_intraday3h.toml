@@ -1,0 +1,7 @@
+product = "intraday"
+drop = []
+targets = ["belgium_solar_opendata_elia"]
+name = "elia_dayahead11h_intraday3h"
+model = "tso"
+context = 90
+every = "3h"

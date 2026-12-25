@@ -59,11 +59,13 @@ model matches; `members` lists the averaged models.
   and `intraday` (origin `<N>h`: a gate every N h, origin 45 min before it as live, scored on the
   next 24 h, all leads pooled per day as Predico does; weather from the run archive, freshest
   Open-Meteo run, WN3 on its D-1 run). D+N: one more wrapper when Elia's rules are known.
-- **Test periods:** D+1 2025-11-01 to 2026-10-31 (Belgium to 10-25), one year, no validation split.
-  Intraday Belgium 2026-04-09 to 2026-12-20 (run archive starts 2026-04-02).
-- **Configs:** one `experiment` run (named options: model, context, product, origin/every, drop),
-  labelled `<model>_<cov|uni>[_<variant>]_ctx<days>[_intraday<N>h]`. Model `tso` scores the TSO's
-  forecast, `slot_climatology` the baseline; `evaluation.ensemble` averages saved members.
+- **Test periods:** D+1 2025-11-01 to 2026-10-31, one year, no validation split (Belgium was to
+  10-25 until 2026-12-25; its weather ablations and t0gamma_cov_ctx90 keep that span: their group
+  sets weren't recorded). Intraday Belgium 2026-04-09 to 2026-12-24 (run archive from 04-02).
+- **Configs:** tables in configs/experiments.toml (model, context, product, origin/every, drop or
+  ensemble members; lists = every combination), named `<model>_<cov|uni>[_<variant>]_ctx<days>
+  [_intraday<N>h]`; each run's resolved settings sit next to its scores as `<config>.toml`.
+  Model `tso` scores the TSO's forecast, `slot_climatology` the baseline.
 - **Metrics** (Predico's): daily RMSE on q50, Winkler on q10/q90 (alpha 0.2); diagnostics MAE,
   pinball, coverage. Missing truth drops out of the day (Predico's rule unconfirmed).
 - **Official results:** `results/<target>/<product>/<config>.csv` in git, predictions on HF
@@ -84,7 +86,8 @@ model matches; `members` lists the averaged models.
   - Belgium weather: IFS + ICON-D2 + KNMI + AIFS + capacity (each of KNMI, AIFS ~4%), + WN3 ~3%
     (doesn't replace IFS). Band rescaling and conformal recalibration don't help (2026-11-22).
   - Belgium model 2026-12-21: Chronos-3 alone RMSE / Winkler 326 / 817 MW vs t0 + Chronos-2
-    342 / 893 (Elia 316 / 912); no mean of t0, Chronos-2, Chronos-3 beats it.
+    342 / 893 (Elia 316 / 912); no mean of t0, Chronos-2, Chronos-3 beats it. Full year to
+    10-31 (2026-12-25, GPU reruns): 326 / 814 vs Elia 315 / 908; TimesFM 3 341 / 905.
   - Belgium intraday 2026-12-21 (Chronos-3, 238 days): fresh Open-Meteo runs 302 vs 332 MW for
     the D-1 runs; with AROME and fresh WN3 283.
 

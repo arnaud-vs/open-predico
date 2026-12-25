@@ -112,9 +112,9 @@ gate = "10:00"
 # Predico also opens a challenge every hour (gate at the next full hour, the next 24 h): live
 # submits every hour, forecast from now (live/submission/schedule.py `in_session`, live/submission/forecast.py `forecast`)
 intraday = true
-test_period = ["2025-11-01", "2026-10-25"]  # weather benchmark v4 ends 2026-10-25
-# intraday backtest (experiment origin `Nh`): the weather run archive starts 2026-04-02; after
+test_period = ["2025-11-01", "2026-10-31"]  # after 2026-10-25 (weather v4 end): live archive
+# intraday backtest (`--product intraday`): the weather run archive starts 2026-04-02; after
 # the benchmark (2026-10-25) the inputs come from the live feature archive (benchmark.load)
-intraday_test_period = ["2026-04-09", "2026-12-20"]
+intraday_test_period = ["2026-04-09", "2026-12-24"]
 # Elia's forecast (Predico's owner benchmark), scored as config elia_dayahead11h
 tso = { q10 = "tso_q10_be", q50 = "tso_q50_be", q90 = "tso_q90_be" }

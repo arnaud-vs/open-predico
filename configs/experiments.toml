@@ -1,0 +1,53 @@
+# Backtest experiments (evaluation/experiment.py). One table per experiment:
+#
+#   name     config name template; {model}, {context}, {product}, {origin}, {every}, {drop},
+#            {members} are filled from the values below
+#   model    short name (experiment.MODELS), HF repo, "tso" (the TSO's published forecast,
+#            targets.toml `tso`) or "slot_climatology"
+#   members  instead of model: configs whose saved predictions are averaged (ensemble)
+#   context  context days
+#   product  "dayahead" (default) or "intraday"
+#   origin   dayahead: local HH:MM (default targets.toml `origin`)
+#   every    intraday: gate spacing (default "3h")
+#   drop     columns left out (default none; ["all"] = the target alone)
+#   targets  targets to run (default all with their groups on HF)
+#
+# A list on model/context/product/origin/every runs each value; a table of labelled lists on
+# drop/members, e.g. drop = { noecmwf = [...], noknmi = [...] }, runs each list and fills
+# {drop} with its label. Several lists run every combination. Each config's resolved settings
+# are saved next to its scores: results/<target>/<product>/<config>.toml. Results without one
+# predate this file (2026-12-25).
+#
+#   uv run python -m openpredico.evaluation.experiment <experiment> --list   # names only
+#   uv run --with modal modal run src/openpredico/evaluation/modal_app.py --experiment <name>
+
+[belgium_tso]  # Elia's own day-ahead forecast (11:00 D-1 vintage)
+name = "elia_dayahead11h"
+model = "tso"
+context = 90
+targets = ["belgium_solar_opendata_elia"]
+
+[belgium_climatology]  # baseline: per quarter-hour quantiles of the last {context} days
+name = "slot_climatology_{context}d"
+model = "slot_climatology"
+context = 28
+targets = ["belgium_solar_opendata_elia"]
+
+[belgium_tsfm]  # TSFMs with every Belgian weather source (incl. WN3)
+name = "{model}_cov_wn3_ctx{context}"
+model = ["chronos3", "chronos2", "t0gamma", "timesfm3", "timeh2o"]
+context = 90
+targets = ["belgium_solar_opendata_elia"]
+
+[belgium_ensemble]
+name = "{members}_cov_wn3_ctx90"
+members = { t0chronos2 = ["t0gamma_cov_wn3_ctx90", "chronos2_cov_wn3_ctx90"] }
+targets = ["belgium_solar_opendata_elia"]
+
+[belgium_intraday_tso]
+name = "elia_dayahead11h_intraday{every}"
+model = "tso"
+context = 90
+product = "intraday"
+every = "3h"
+targets = ["belgium_solar_opendata_elia"]

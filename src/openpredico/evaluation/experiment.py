@@ -1,31 +1,30 @@
-"""Backtest one config: a model (or the TSO, or a baseline) on the published features.
+"""Backtest the experiments of configs/experiments.toml: a model (or the TSO, or a baseline)
+on the published features.
 
-A config is a label for one run; its settings are the options below. Every column of the
-target's `groups` (targets.toml) is used: `availability` in groups.toml splits known-future from
-past columns, the target is the first column, the other columns past covariates. Predictions
-(with the truth as `obs`) go to `<out>/<product>/<config>/<target>.parquet`, ready for
-`evaluation.results`. Name configs `<model>_<cov|uni>[_<variant>]_ctx<days>[_intraday<N>h]`.
+One table = one experiment; a list on `model`, `context`, `product`, `origin` or `every`, or a
+table of labelled lists on `drop`/`members`, runs every combination (`expand`), each a config
+named by the `name` template. Every column of the target's `groups` (targets.toml) is used
+minus `drop`: `availability` in groups.toml splits known-future from past columns, the target is
+the first column, the other columns past covariates. Predictions (with the truth as `obs`) go
+to `<out>/<product>/<config>/<target>.parquet` with the resolved settings in `config.toml`
+(`evaluation.results` puts it next to the scores as `<config>.toml`). `members` makes an
+ensemble of saved configs instead (`evaluation.ensemble`).
 
---model     HF repo of a TSFM (org mapped in ADAPTERS), `tso` (the TSO's published forecast,
-            targets.toml `tso`) or `slot_climatology`
---product   dayahead (D+1, origin `--origin` local, default targets.toml `origin`) or intraday
-            (a challenge every `--every`, on targets.toml `intraday_test_period`)
---drop      comma-separated columns to leave out (ablation), `all` for the target alone
---targets   comma-separated targets (default all)
-
-    python -m openpredico.evaluation.experiment <config> --model <repo|tso|slot_climatology> \
-        --context 90 [--product dayahead|intraday] [--origin HH:MM] [--every 3h] [--drop ...] \
-        [--targets ...] [--device cpu] [--out predictions]
+    python -m openpredico.evaluation.experiment <experiment> [<experiment> ...] [--only <config>] \
+        [--list] [--device cpu] [--out predictions]
 """
 
 import argparse
 import importlib
+import itertools
+import json
 import time
+import tomllib
 from pathlib import Path
 
 import pandas as pd
 
-from openpredico.config import load_targets
+from openpredico.config import CONFIGS, load_targets
 from openpredico.data.benchmark import CATEGORICAL, features, load, tso_forecast
 from openpredico.data.hf import PRIVATE, download
 from openpredico.data.weather import runs as weather_runs
@@ -41,6 +40,20 @@ ADAPTERS = {
     "ContinuousIntelligence": "ciproto",
     "h2oai": "timeh2o",
 }
+# Short model names (experiments.toml, config names) -> HF repo; a full repo also works.
+MODELS = {
+    "t0gamma": "theforecastingcompany/t0-gamma",
+    "chronos2": "amazon/chronos-2",
+    "chronos3": "amazon/chronos-3",
+    "timesfm3": "google/timesfm-3.0-pytorch",
+    "timestral5m": "mistralai/Timestral-5M",
+    "timeh2o": "h2oai/timeh2o-v1",
+    "ciproto": "ContinuousIntelligence/ci-proto",
+}
+EXPERIMENTS = CONFIGS / "experiments.toml"
+KEYS = {"name", "model", "members", "context", "product", "origin", "every", "drop", "targets"}
+SWEEP = {"model", "context", "product", "origin", "every"}  # a list runs each value
+LABELLED = {"drop", "members"}  # a table {label: list} runs each list, `{drop}` = its label
 INTRADAY_LEAD = pd.Timedelta("45min")
 
 
@@ -129,21 +142,60 @@ def run(
         preds.to_parquet(where / f"{target}.parquet")
 
 
+def expand(experiment: str, path=EXPERIMENTS) -> list[dict]:
+    """The configs of one experiments.toml table: every combination of its sweeps, named."""
+    e = tomllib.loads(path.read_text())[experiment]
+    if bad := e.keys() - KEYS:
+        raise ValueError(f"{experiment}: unknown keys {sorted(bad)}")
+    if ("model" in e) == ("members" in e):
+        raise ValueError(f"{experiment}: give either model or members")
+    axes = {k: v for k, v in e.items() if k in SWEEP and isinstance(v, list)}
+    axes |= {k: list(v.items()) for k, v in e.items() if k in LABELLED and isinstance(v, dict)}
+    out = []
+    for combo in itertools.product(*axes.values()):
+        c = {"product": "dayahead", "drop": [], "targets": []} | e
+        c |= dict(zip(axes, combo, strict=True))
+        labels = {k: c[k][0] if k in LABELLED and isinstance(c[k], tuple) else c[k] for k in c}
+        c = {k: c[k][1] if isinstance(c[k], tuple) else c[k] for k in c}
+        c["name"] = e["name"].format(**labels)
+        out.append(c)
+    return out
+
+
+def launch(c: dict, out: Path, device: str = "cpu") -> None:
+    """Run one expanded config, then write its resolved settings next to its predictions."""
+    if "members" in c:
+        from openpredico.evaluation.ensemble import build
+
+        build(c["name"], c["members"], c["product"], out, out)
+    else:
+        run(c["name"], MODELS.get(c["model"], c["model"]), c["context"], out, c["product"],
+            c.get("origin", ""), c.get("every", "3h"), ",".join(c["drop"]),
+            ",".join(c["targets"]), device)  # fmt: skip
+    where = out / c["product"] / c["name"]
+    where.mkdir(parents=True, exist_ok=True)
+    (where / "config.toml").write_text(as_toml(c))
+
+
+def as_toml(c: dict) -> str:
+    """Flat TOML of str/int/list values (JSON strings and lists are valid TOML)."""
+    return "".join(f"{k} = {json.dumps(v)}\n" for k, v in c.items())
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("config")
-    p.add_argument("--model", required=True)
-    p.add_argument("--context", type=int, required=True, help="context days")
-    p.add_argument("--product", choices=PRODUCTS, default="dayahead")
-    p.add_argument("--origin", default="", help="dayahead: HH:MM local")
-    p.add_argument("--every", default="3h", help="intraday: gate spacing")
-    p.add_argument("--drop", default="")
-    p.add_argument("--targets", default="")
+    p.add_argument("experiments", nargs="+", help="tables of configs/experiments.toml")
+    p.add_argument("--only", default="", help="comma-separated config names")
+    p.add_argument("--list", action="store_true", help="print the configs, run nothing")
     p.add_argument("--device", default="cpu")
     p.add_argument("--out", type=Path, default=Path("predictions"))
     a = p.parse_args()
-    run(a.config, a.model, a.context, a.out, a.product, a.origin, a.every, a.drop, a.targets,
-        a.device)  # fmt: skip
+    configs = [c for e in a.experiments for c in expand(e)]
+    configs = [c for c in configs if not a.only or c["name"] in a.only.split(",")]
+    for c in configs:
+        print(c["name"], {k: v for k, v in c.items() if k != "name"})
+        if not a.list:
+            launch(c, a.out, a.device)
 
 
 if __name__ == "__main__":

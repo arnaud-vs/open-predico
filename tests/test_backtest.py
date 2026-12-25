@@ -30,3 +30,18 @@ def test_ensemble_averages_quantiles_per_origin_and_time():
     b = a.assign(q50=[3, 5], origin=[1, 3])
     m = mean([a, b])
     assert len(m) == 1 and m.q50.iloc[0] == 2 and m.origin.iloc[0] == 1
+
+
+def test_experiments_toml_expands_every_combination(tmp_path):
+    from openpredico.evaluation.experiment import expand
+
+    path = tmp_path / "e.toml"
+    path.write_text(
+        '[x]\nname = "{model}_{drop}_ctx{context}"\nmodel = ["a", "b"]\ncontext = [28, 90]\n'
+        'drop = { all = [], nowind = ["wind"] }\n'
+    )
+    configs = expand("x", path)
+    assert len(configs) == 8  # 2 models x 2 contexts x 2 drops
+    c = next(c for c in configs if c["name"] == "b_nowind_ctx28")
+    assert c["model"] == "b" and c["context"] == 28 and c["drop"] == ["wind"]
+    assert c["product"] == "dayahead"

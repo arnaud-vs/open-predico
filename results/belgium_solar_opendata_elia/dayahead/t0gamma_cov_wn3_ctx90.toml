@@ -1,0 +1,6 @@
+product = "dayahead"
+drop = []
+targets = ["belgium_solar_opendata_elia"]
+name = "t0gamma_cov_wn3_ctx90"
+model = "t0gamma"
+context = 90

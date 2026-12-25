@@ -10,6 +10,7 @@ open items: read the parts you touch before changing anything, and update it in 
 configs/targets.toml     targets: Predico resource, column (= truth), groups, origin/gate, test periods,
                          live model
 configs/groups.toml      feature columns, one line each: source, geo (area), availability, lag, fill
+configs/experiments.toml backtests: one table per experiment, lists = every combination
 src/openpredico/
   data/                  groups.py (builds any group), benchmark.py (HF benchmark + live tail ->
                          model inputs, backtest and live), hf.py (storage), catalog.py (ESIOS list)
@@ -18,7 +19,7 @@ src/openpredico/
     weather/             openmeteo.py, weathernext.py (licensed: private only), runs.py (run archive,
                          which run a forecast may read)
   models/                baselines.py, ensemble.py (quantile mean, live and backtest), tsfm/ (adapters)
-  evaluation/            backtest.py (loop + dayahead/intraday), experiment.py (one config),
+  evaluation/            backtest.py (loop + dayahead/intraday), experiment.py (runs a toml table),
                          ensemble.py, results.py, metrics.py, modal_app.py (an experiment on a GPU)
   live/                  the only code touching Predico or secrets; predico.py (API client)
     submission/          schedule.py (when) -> submit.py (run) -> forecast.py (model), fresh_weather.py,
@@ -38,13 +39,10 @@ docs/                    operator guides (public: no secrets, ids only)
 ```bash
 uv sync [--extra t0 --extra chronos]          # TSFMs are optional extras
 uv run pytest && uv run ruff check . && uv run ruff format --check .
-# one backtest config -> predictions/<product>/<config>/<target>.parquet, then its scores
-uv run python -m openpredico.evaluation.experiment <config> --model <hf repo|tso|slot_climatology> \
-    --context 90 [--product dayahead|intraday] [--origin HH:MM] [--every 3h] [--drop c1,c2|all] \
-    [--targets t1,t2]
-uv run --with modal modal run src/openpredico/evaluation/modal_app.py --config ... --model ...  # L4
+# an experiments.toml table -> predictions/<product>/<config>/{<target>.parquet,config.toml}
+uv run python -m openpredico.evaluation.experiment <experiment> [--list] [--only <config>]
+uv run --with modal modal run src/openpredico/evaluation/modal_app.py --experiment <experiment>  # L4
 uv run python -m openpredico.evaluation.results <config> [--product intraday] --from predictions
-uv run python -m openpredico.evaluation.ensemble <config> <member> <member> [--product ...]
 ```
 
 Live (maintainer's OK first; credentials only via the maintainer's shell): dry run
@@ -54,10 +52,11 @@ you changed. Never deploy `wind_pair/modal_app.py` without asking.
 
 ## Workflows
 
-- **Backtest a model:** adapter in `models/tsfm/` (`load`, `make_predict`), map its HF org in
-  `experiment.ADAPTERS`, run `experiment` (GPU: `evaluation/modal_app.py`; estimate the cost
-  first), score with `results`, upload predictions to `benchmark/predictions/<product>/<config>/`
-  (the local layout).
+- **Backtest a model:** adapter in `models/tsfm/` (`load`, `make_predict`), its HF org in
+  `experiment.ADAPTERS`, a short name in `experiment.MODELS`; a table in experiments.toml (never
+  edit a table whose results exist: add one); run it (GPU: `evaluation/modal_app.py`; estimate
+  the cost first), upload `predictions/<product>/<config>/` to the same path in
+  `benchmark`, score with `results` (writes `<config>.csv` and `<config>.toml`).
   Config name: `<model>_<cov|uni>[_<variant>]_ctx<days>[_intraday<N>h]`.
 - **Add a feature:** one line in groups.toml (new source kind: one client in `data/tso|weather/`
   plus a branch in `groups._column`; areas go in `geo`, not code); rebuild the benchmark version;

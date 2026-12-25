@@ -1,0 +1,6 @@
+product = "dayahead"
+drop = []
+targets = ["belgium_solar_opendata_elia"]
+name = "chronos2_cov_wn3_ctx90"
+model = "chronos2"
+context = 90

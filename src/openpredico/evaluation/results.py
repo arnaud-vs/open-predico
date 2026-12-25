@@ -4,7 +4,8 @@ Products: `dayahead` (D+1) and `intraday` (a time appears once per challenge cov
 day's score pools every lead, Predico's way). Prediction files hold q10/q50/q90 and the truth
 `obs` on a UTC index, one per config and target, at
 `predictions/<product>/<config>/<target>.parquet` locally (`--from`) or in the
-`open-predico/benchmark` dataset (same layout).
+`open-predico/benchmark` dataset (same layout). The config's resolved settings (`config.toml`,
+written by `evaluation.experiment`) are copied next to each CSV as `<config>.toml`.
 
     uv run python -m openpredico.evaluation.results <config> [--product intraday] \
         [--from predictions]
@@ -14,7 +15,8 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-from huggingface_hub import HfApi
+from huggingface_hub import HfApi, hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 
 from openpredico.config import load_targets
 from openpredico.data.hf import ORG, download
@@ -49,15 +51,30 @@ def results(config: str, product: str, local_dir: Path | None = None) -> pd.Data
     return pd.concat(out, ignore_index=True)
 
 
+def settings(config: str, product: str, local_dir: Path | None = None) -> str | None:
+    """The config's `config.toml` from `local_dir` if there, else from HF; None if neither."""
+    local = local_dir / product / config / "config.toml" if local_dir else None
+    if local and local.exists():
+        return local.read_text()
+    try:
+        path = f"predictions/{product}/{config}/config.toml"
+        return Path(hf_hub_download(f"{ORG}/benchmark", path, repo_type="dataset")).read_text()
+    except EntryNotFoundError:
+        return None  # run before experiments.toml (2026-12-25)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("config")
     p.add_argument("--product", choices=("dayahead", "intraday"), default="dayahead")
     p.add_argument("--from", dest="local", type=Path, help="local prediction dir (else HF)")
     a = p.parse_args()
+    toml = settings(a.config, a.product, a.local)
     for target, df in results(a.config, a.product, a.local).groupby("target"):
         where = RESULTS / target / a.product
         where.mkdir(parents=True, exist_ok=True)
         csv = where / f"{a.config}.csv"
         df.drop(columns="target").to_csv(csv, index=False, float_format="%.4f")
+        if toml:
+            csv.with_suffix(".toml").write_text(toml)
         print("wrote", csv)
