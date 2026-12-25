@@ -275,7 +275,11 @@ published faster than the 2 h `PUBLICATION_LAG` set their own `lag` in groups.to
   counting 30 min after it usually lands. Backtest (`analysis/be_intraday_backtest.py`,
   `fresh_live`, Chronos-3, 238 days, Predico pooling): mean daily RMSE 302 vs 332 MW for the
   D-1 runs. WN3 stays on its D-1 run (each BigQuery query costs); with AROME and a fresh WN3
-  too the backtest reached 283. Next: AROME as a group, WN3 fresh if its cost allows. Before ~07 UTC the D-1 runs of D+1 aren't out: those
+  too the backtest reached 283. Next: AROME as a group, WN3 fresh if its cost allows.
+  Elia's most recent forecast (ods210) keeps only its latest vintage, so since 2026-12-20
+  `live/modal_elia_mr.py` snapshots it every 15 min (now-1 h to +48 h) into
+  `benchmark/archive/elia_mr/<day>.parquet`: the vintages to score it at every lead and to
+  test it as a covariate once a few months have piled up. Before ~07 UTC the D-1 runs of D+1 aren't out: those
   runs take D+1 from the run a day older (`submit.older_run`, live only, never archived; IFS
   and AIFS reach all of D+1, ICON-D2 and KNMI don't), and a model still missing steps through
   D+1 is left out (t0 never gets NaN known-future inputs). Runs outside the D+1 session hour go
