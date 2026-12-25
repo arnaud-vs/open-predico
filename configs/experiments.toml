@@ -10,10 +10,11 @@
 #   origin   dayahead: local HH:MM (default targets.toml `origin`)
 #   every    intraday: gate spacing (default "3h")
 #   drop     columns left out (default none; ["all"] = the target alone)
+#   derive   computed columns, {column = "<mean|std>:<col>,<col>,..."} across columns per step
 #   targets  targets to run (default all with their groups on HF)
 #
-# A list on model/context/product/origin/every runs each value; a table of labelled lists on
-# drop/members, e.g. drop = { noecmwf = [...], noknmi = [...] }, runs each list and fills
+# A list on model/context/product/origin/every runs each value; a table of labelled values on
+# drop/members/derive, e.g. drop = { noecmwf = [...], noknmi = [...] }, runs each list and fills
 # {drop} with its label. Several lists run every combination. Each config's resolved settings
 # are saved next to its scores: results/<target>/<product>/<config>.toml. Results without one
 # predate this file (2026-12-25).
@@ -51,3 +52,20 @@ context = 90
 product = "intraday"
 every = "3h"
 targets = ["belgium_solar_opendata_elia"]
+
+[belgium_weather_spread]  # do the weather models' disagreement (std across the 5 sources) help?
+name = "{model}_cov_wn3_{derive}_ctx{context}"
+model = "chronos3"
+context = 90
+targets = ["belgium_solar_opendata_elia"]
+
+[belgium_weather_spread.derive.spread]
+ghi_spread_be = "std:ghi_be,ghi_be_d2,ghi_be_knmi,ghi_be_aifs,ghi_be_wn3"
+
+[belgium_weather_spread.derive.spreadmean]
+ghi_spread_be = "std:ghi_be,ghi_be_d2,ghi_be_knmi,ghi_be_aifs,ghi_be_wn3"
+ghi_mean_be = "mean:ghi_be,ghi_be_d2,ghi_be_knmi,ghi_be_aifs,ghi_be_wn3"
+
+[belgium_weather_spread.derive.spreadcloud]
+ghi_spread_be = "std:ghi_be,ghi_be_d2,ghi_be_knmi,ghi_be_aifs,ghi_be_wn3"
+cloud_spread_be = "std:cloud_cover_be,cloud_cover_be_d2,cloud_cover_be_knmi,cloud_cover_be_aifs,cloud_cover_be_wn3"

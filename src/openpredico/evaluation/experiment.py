@@ -2,11 +2,12 @@
 on the published features.
 
 One table = one experiment; a list on `model`, `context`, `product`, `origin` or `every`, or a
-table of labelled lists on `drop`/`members`, runs every combination (`expand`), each a config
-named by the `name` template. Every column of the target's `groups` (targets.toml) is used
-minus `drop`: `availability` in groups.toml splits known-future from past columns, the target is
-the first column, the other columns past covariates. Predictions (with the truth as `obs`) go
-to `<out>/<product>/<config>/<target>.parquet` with the resolved settings in `config.toml`
+table of labelled values on `drop`/`members`/`derive`, runs every combination (`expand`), each a
+config named by the `name` template. Every column of the target's `groups` (targets.toml) is
+used minus `drop`, plus `derive` (`benchmark.features`): `availability` in groups.toml splits
+known-future from past columns, the target is the first column, the other columns past
+covariates. Predictions (with the truth as `obs`) go to
+`<out>/<product>/<config>/<target>.parquet` with the resolved settings in `config.toml`
 (`evaluation.results` puts it next to the scores as `<config>.toml`). `members` makes an
 ensemble of saved configs instead (`evaluation.ensemble`).
 
@@ -51,9 +52,10 @@ MODELS = {
     "ciproto": "ContinuousIntelligence/ci-proto",
 }
 EXPERIMENTS = CONFIGS / "experiments.toml"
-KEYS = {"name", "model", "members", "context", "product", "origin", "every", "drop", "targets"}
+KEYS = {"name", "model", "members", "context", "product", "origin", "every", "drop", "derive"}
+KEYS.add("targets")
 SWEEP = {"model", "context", "product", "origin", "every"}  # a list runs each value
-LABELLED = {"drop", "members"}  # a table {label: list} runs each list, `{drop}` = its label
+LABELLED = {"drop", "members", "derive"}  # a table {label: value} runs each, `{drop}` = label
 INTRADAY_LEAD = pd.Timedelta("45min")
 
 
@@ -91,6 +93,7 @@ def run(
     drop: str = "",
     targets: str = "",
     device: str = "cpu",
+    derive: dict | None = None,
 ) -> None:
     if product not in PRODUCTS:
         raise ValueError(f"product must be one of {PRODUCTS}")
@@ -105,7 +108,7 @@ def run(
         if missing := set(t["groups"]) - frames.keys():
             print(f"{target}: skipped, groups not on HF: {sorted(missing)}")
             continue
-        history, future = features(frames, target, drop)
+        history, future = features(frames, target, drop, derive)
         tz = t["timezone"]
         if model == "tso":  # the TSO's own forecast as published (targets.toml `tso`), not a model
             if "tso" not in t:
@@ -171,15 +174,22 @@ def launch(c: dict, out: Path, device: str = "cpu") -> None:
     else:
         run(c["name"], MODELS.get(c["model"], c["model"]), c["context"], out, c["product"],
             c.get("origin", ""), c.get("every", "3h"), ",".join(c["drop"]),
-            ",".join(c["targets"]), device)  # fmt: skip
+            ",".join(c["targets"]), device, c.get("derive"))  # fmt: skip
     where = out / c["product"] / c["name"]
     where.mkdir(parents=True, exist_ok=True)
     (where / "config.toml").write_text(as_toml(c))
 
 
 def as_toml(c: dict) -> str:
-    """Flat TOML of str/int/list values (JSON strings and lists are valid TOML)."""
-    return "".join(f"{k} = {json.dumps(v)}\n" for k, v in c.items())
+    """Flat TOML of str/int/list values (JSON strings and lists are valid TOML) and one level of
+    tables (`derive`)."""
+
+    def value(v):
+        if isinstance(v, dict):  # inline table
+            return "{ " + ", ".join(f"{k} = {json.dumps(x)}" for k, x in v.items()) + " }"
+        return json.dumps(v)
+
+    return "".join(f"{k} = {value(v)}\n" for k, v in c.items())
 
 
 def main() -> None:

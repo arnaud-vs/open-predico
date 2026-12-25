@@ -67,11 +67,13 @@ def extend(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 
 def features(
-    frames: dict[str, pd.DataFrame], target: str, drop: str = ""
+    frames: dict[str, pd.DataFrame], target: str, drop: str = "", derive: dict | None = None
 ) -> tuple[pd.DataFrame, list[str]]:
     """History frame (target first, then past columns, then future ones) and the future columns.
 
     `drop`: comma-separated columns to leave out, or "all" for the target alone.
+    `derive`: {new column: "<op>:<col>,<col>,..."}, op `mean` or `std` across the columns per
+    quarter-hour (NaN skipped; std needs two). Future if all its columns are.
     """
     groups = load_groups()
     t = load_targets()[target]
@@ -90,6 +92,14 @@ def features(
     fills = {c: d["fill"] for g in groups.values() for c, d in g.items() if "fill" in d}
     df = df.fillna({c: v for c, v in fills.items() if c in df})
     future = [c for g in groups.values() for c, d in g.items() if d["availability"] == "future"]
+    for name, spec in (derive or {}).items():
+        op, cols = spec.split(":")
+        cols = [c for c in cols.split(",") if c in df]
+        if op not in ("mean", "std"):
+            raise ValueError(f"derive {name}: unknown op {op}")
+        df[name] = getattr(df[cols], op)(axis=1)  # NaN skipped; std of one value is NaN
+        if all(c in future for c in cols):
+            future.append(name)
     future = [c for c in future if c in df]
     past = [c for c in df if c not in future and c != y]
     return df[[y, *past, *future]].astype(float), future

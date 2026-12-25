@@ -33,6 +33,19 @@ def test_features_univariate_and_ablation():
     assert "x" not in df and "da_price_es" in df
 
 
+def test_features_derive_spread_is_future_when_its_columns_are():
+    idx = pd.date_range("2026-01-01", periods=2, freq="15min", tz="UTC")
+    frames = {
+        "target": pd.DataFrame({"mfrr_energy": 1.0, "mfrr_price": 2.0}, index=idx),
+        "da_market": pd.DataFrame({"da_price_es": [1.0, 4.0], "da_price_pt": [3.0, np.nan]}, idx),
+    }
+    derive = {"s": "std:da_price_es,da_price_pt", "m": "mean:da_price_es,da_price_pt"}
+    df, future = features(frames, "spain_mfrr_energy", derive=derive)
+    assert {"s", "m"} <= set(future)
+    assert df.s.iloc[0] == np.std([1, 3], ddof=1) and np.isnan(df.s.iloc[1])  # one value: NaN
+    assert df.m.tolist() == [2.0, 4.0]
+
+
 def test_load_benchmark_takes_each_group_from_its_latest_version(monkeypatch):
     files = ["v1/target.parquet", "v1/calendar.parquet", "v2/calendar_de.parquet",
              "v10/calendar.parquet", "v2/notes.md", "predictions/x/target.parquet"]  # fmt: skip

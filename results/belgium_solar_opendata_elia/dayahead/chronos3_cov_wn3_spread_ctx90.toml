@@ -1,0 +1,7 @@
+product = "dayahead"
+drop = []
+targets = ["belgium_solar_opendata_elia"]
+name = "chronos3_cov_wn3_spread_ctx90"
+model = "chronos3"
+context = 90
+derive = { ghi_spread_be = "std:ghi_be,ghi_be_d2,ghi_be_knmi,ghi_be_aifs,ghi_be_wn3" }

@@ -88,6 +88,10 @@ model matches; `members` lists the averaged models.
   - Belgium model 2026-12-21: Chronos-3 alone RMSE / Winkler 326 / 817 MW vs t0 + Chronos-2
     342 / 893 (Elia 316 / 912); no mean of t0, Chronos-2, Chronos-3 beats it. Full year to
     10-31 (2026-12-25, GPU reruns): 326 / 814 vs Elia 315 / 908; TimesFM 3 341 / 905.
+  - Belgium weather spread 2026-12-25 (`derive`, std/mean across the 5 GHI sources, + cloud
+    spread): 323-326 / 813-816 vs 326 / 814; winter (Nov-Feb) 290 / 599-605 vs Elia 232 / 574.
+    Noise: not live. Live December: misses are the weather models' (Dec 15 all overcast, Dec
+    24 only IFS sunny); conformal on Chronos-3 again no gain (lit-step coverage already 86%).
   - Belgium intraday 2026-12-21 (Chronos-3, 238 days): fresh Open-Meteo runs 302 vs 332 MW for
     the D-1 runs; with AROME and fresh WN3 283.
 
