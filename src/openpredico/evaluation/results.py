@@ -31,18 +31,26 @@ def score(preds: pd.DataFrame, tz: str = "Europe/Madrid") -> pd.DataFrame:
     return daily_scores(preds[["q10", "q50", "q90"]], obs, tz)
 
 
+def hf_files(local_dir: Path | None) -> list[str]:
+    """The benchmark's file list, unless predictions come from `local_dir`."""
+    return [] if local_dir else HfApi().list_repo_files(f"{ORG}/benchmark", repo_type="dataset")
+
+
+def prediction(
+    product: str, config: str, target: str, local_dir: Path | None, files: list[str]
+) -> pd.DataFrame | None:
+    """One prediction file from `local_dir` if there, else from HF (`files`); None if neither."""
+    path = f"predictions/{product}/{config}/{target}.parquet"
+    if local_dir and (local := local_dir / path.removeprefix("predictions/")).exists():
+        return pd.read_parquet(local)
+    return download("benchmark", path) if path in files else None
+
+
 def results(config: str, product: str, local_dir: Path | None = None) -> pd.DataFrame:
     """Daily scores for every target of `config`, from `local_dir` if given, else from HF."""
-    out = []
-    files = [] if local_dir else HfApi().list_repo_files(f"{ORG}/benchmark", repo_type="dataset")
+    out, files = [], hf_files(local_dir)
     for target, t in load_targets().items():
-        path = f"predictions/{product}/{config}/{target}.parquet"
-        local = local_dir / product / config / f"{target}.parquet" if local_dir else None
-        if local and local.exists():
-            preds = pd.read_parquet(local)
-        elif path in files:
-            preds = download("benchmark", path)
-        else:
+        if (preds := prediction(product, config, target, local_dir, files)) is None:
             continue  # no backtest of this target
         s = score(preds, t["timezone"]).reset_index()
         s.insert(0, "target", target)

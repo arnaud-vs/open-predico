@@ -6,7 +6,7 @@ date by live (live/submission/fresh_weather.py), WN3 `be_wn3` and AROME `be_arom
 the OneDrive backfill (2026-12-25, backtest only). `freshest`: at each step t of the context, the
 latest run out an hour before t; from `now` on, the latest run out now; a run counts as out
 `latency` (usual landing time + MARGIN) after its init. `overlay` applies it to a feature frame,
-the same way live and in the intraday backtest (evaluation/backtest.py `intraday`).
+the same way live and in the intraday backtest (evaluation/experiment.py `intraday_run`).
 """
 
 import pandas as pd

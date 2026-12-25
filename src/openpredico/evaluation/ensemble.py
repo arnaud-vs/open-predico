@@ -12,27 +12,18 @@ config. Intraday rows are matched on (origin, time).
 import argparse
 from pathlib import Path
 
-import pandas as pd
-from huggingface_hub import HfApi
-
 from openpredico.config import load_targets
-from openpredico.data.hf import ORG, download
+from openpredico.evaluation.results import hf_files, prediction
 from openpredico.models.ensemble import mean
 
 
 def build(
     config: str, members: list[str], product: str, out: Path, local: Path | None = None
 ) -> None:
-    files = [] if local else HfApi().list_repo_files(f"{ORG}/benchmark", repo_type="dataset")
+    files = hf_files(local)
     for target in load_targets():
-        preds = []
-        for m in members:
-            path = f"predictions/{product}/{m}/{target}.parquet"
-            if local and (local / path.removeprefix("predictions/")).exists():
-                preds.append(pd.read_parquet(local / path.removeprefix("predictions/")))
-            elif path in files:
-                preds.append(download("benchmark", path))
-        if len(preds) < len(members):
+        preds = [prediction(product, m, target, local, files) for m in members]
+        if any(p is None for p in preds):
             continue  # a member wasn't backtested on this target
         where = out / product / config
         where.mkdir(parents=True, exist_ok=True)

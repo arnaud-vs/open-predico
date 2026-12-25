@@ -56,14 +56,13 @@ def extend(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
             tail = df.iloc[:0]
             kinds = {c["source"].split(":")[0] for c in columns[g].values()}
             if kinds <= {"elia", "entsoe"}:  # fast public APIs (not ESIOS: it blocks bursts)
-                start = (df.index.max() + pd.Timedelta("15min")).tz_convert(None)
-                tail = build(g, start, pd.Timestamp.now(tz="UTC").floor("D").tz_convert(None))
+                start = df.index.max() + pd.Timedelta("15min")
+                tail = build(g, start, pd.Timestamp.now(tz="UTC").floor("D"))
         out[g] = pd.concat([df, tail[tail.index > df.index.max()]])
     end = max(df.index.max() for df in out.values()) + pd.Timedelta("15min")
     for g in frames.keys() - out.keys():  # calendar: computed, no API
         df = frames[g]
-        start = (df.index.max() + pd.Timedelta("15min")).tz_convert(None)
-        out[g] = pd.concat([df, build(g, start, end.tz_convert(None))])
+        out[g] = pd.concat([df, build(g, df.index.max() + pd.Timedelta("15min"), end)])
     return out
 
 

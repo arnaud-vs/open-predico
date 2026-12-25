@@ -28,7 +28,7 @@ def fetch(indicator: int, start: str, end: str, geo_id: int | None = None) -> pd
     No time_trunc is sent on purpose: ESIOS would aggregate with `sum` by default, which is
     wrong for prices. Resample downstream with the right aggregation.
     """
-    start, end = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
+    start, end = (pd.to_datetime(t, utc=True) for t in (start, end))  # naive = UTC
     return to_series(fetch_values(indicator, start, end), indicator, geo_id, start, end)
 
 

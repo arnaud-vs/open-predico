@@ -72,7 +72,7 @@ def build(
     source fails is left out instead of failing the build; TSFMs take any covariate set. `raw`:
     fetches to share with other groups built over the same span.
     """
-    start, end = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
+    start, end = (pd.to_datetime(t, utc=True) for t in (start, end))  # naive = UTC
     grid = pd.date_range(start, end, freq="15min", inclusive="left", name="time")
     columns = load_groups()[group]
     raw = {} if raw is None else raw  # one fetch per ESIOS id, Open-Meteo run, ...; failures too

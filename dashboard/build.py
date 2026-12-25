@@ -99,7 +99,7 @@ def backtest(out: Path) -> dict:
     for f in sorted(files):
         config, target = f.removeprefix(PREFIX).removesuffix(".parquet").split("/")
         if target not in SHORT:
-            continue  # no dashboard market yet (Belgium solar)
+            continue  # target without a dashboard market
         t, tz = SHORT[target], load_targets()[target]["timezone"]
         df = download("benchmark", f)
         grid = df.index if grid is None else grid

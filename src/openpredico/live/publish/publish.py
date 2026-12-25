@@ -183,8 +183,7 @@ def main(full: bool = False) -> None:
         if out.empty:
             continue  # nothing newly gated: what is published stays
         begin = (out.index.min() if start is None else start).tz_convert("UTC")
-        span = (x.tz_localize(None).isoformat() for x in (begin, now))
-        truth = fetch_source(column(t["column"]), *span)
+        truth = fetch_source(column(t["column"]), begin, now)
         measured = out.index < now - lag
         obs = truth.reindex(out.index)
         if t["unit"] == "MWh":
@@ -193,9 +192,9 @@ def main(full: bool = False) -> None:
         if "tso" in t:  # the TSO's own forecast (published after the gate): t10/t50/t90
             cols = {c for v in t["tso"].values() for c in v.split("+")}
             # through the last gated day, which can still be ahead of now
-            stop = (out.index.max() + pd.Timedelta("15min")).tz_localize(None).isoformat()
+            stop = out.index.max() + pd.Timedelta("15min")
             frames = {
-                g: build(g, begin.tz_localize(None).isoformat(), stop, tz, lenient=True)
+                g: build(g, begin, stop, tz, lenient=True)
                 for g, columns in load_groups().items()
                 if cols & columns.keys()
             }

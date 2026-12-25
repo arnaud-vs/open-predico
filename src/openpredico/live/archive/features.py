@@ -44,7 +44,7 @@ def build_frames(
     for g in groups:
         t0_ = time.time()
         if all(c["source"].startswith("calendar:") for c in groups_toml[g].values()):
-            out[g] = build(g, *(t.tz_localize(None).isoformat() for t in (start, end)), tz, True)
+            out[g] = build(g, start, end, tz, True)
         else:
             out[g] = archived(g, start, end, tz, save)
         print(f"built {g} in {time.time() - t0_:.0f} s")  # timing only, no values
@@ -72,7 +72,7 @@ def archived(g: str, start: pd.Timestamp, end: pd.Timestamp, tz: str, save: bool
     since = start if was is None or old.index.min() > start else max(start, was - revise)
     new = pd.DataFrame()
     if since < end:
-        new = build(g, *(t.tz_localize(None).isoformat() for t in (since, end)), tz, lenient=True)
+        new = build(g, since, end, tz, lenient=True)
     merged = new if old.empty else old if new.empty else new.combine_first(old).sort_index()
     merged = merged[[c for c in columns if c in merged]]
     reached = frontier(merged, columns, tz)
