@@ -11,8 +11,8 @@ def test_freshest_context_lags_an_hour_and_horizon_takes_the_latest_run():
         for i, r in enumerate(inits)
     ).rename_axis(["run", "time"])
     now = pd.Timestamp("2026-12-21 06:00", tz="UTC")
-    f = freshest(runs, t, now, "be_d2").temperature_2m
     assert latency("be_d2") == pd.Timedelta("2h25min")  # ICON-D2 lands 1h55 after init, +30 min
+    f = freshest(runs, t, now, latency("be_d2")).temperature_2m
     at = lambda hm: f[pd.Timestamp(f"2026-12-21 {hm}", tz="UTC")]  # noqa: E731
     assert at("03:15") == 0  # context: run out by t - 1 h = 02:15 is 21Z (00Z out 02:25)
     assert at("03:30") == 1  # 02:30: 00Z

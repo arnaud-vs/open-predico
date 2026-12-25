@@ -70,13 +70,17 @@ def update(area: str, now: pd.Timestamp) -> tuple[pd.DataFrame, bool]:
     return pd.concat([runs, *new]).sort_index(), True
 
 
-def freshest(runs: pd.DataFrame, times: pd.DatetimeIndex, now: pd.Timestamp, area: str):
-    """VARS on `times`: per step, the latest run out CONTEXT_LAG before it (from `now` on: the
-    latest run out now); NaN where that run doesn't reach the step or no run is out."""
+def freshest(
+    runs: pd.DataFrame, times: pd.DatetimeIndex, now: pd.Timestamp, out_after: pd.Timedelta
+) -> pd.DataFrame:
+    """`runs`' columns on `times`: per step, the latest run out CONTEXT_LAG before it (from
+    `now` on: the latest run out now), a run counting as out `out_after` its init; NaN where
+    that run doesn't reach the step or no run is out. Shared with the backtest
+    (analysis/be_intraday_backtest.py)."""
     if runs.empty:
-        return pd.DataFrame(index=times, columns=VARS, dtype="float32")
+        return pd.DataFrame(index=times, columns=runs.columns, dtype="float32")
     inits = runs.index.get_level_values("run").unique().sort_values()
-    out_at = inits + latency(area)
+    out_at = inits + out_after
     pos = out_at.searchsorted(times - CONTEXT_LAG, side="right") - 1
     pos[times >= now] = out_at.searchsorted(now, side="right") - 1
     run_of = inits[pos.clip(0)].where(pos >= 0)  # NaT: no run out yet
@@ -97,7 +101,7 @@ def apply(frames: dict[str, pd.DataFrame], now: pd.Timestamp, save: bool) -> Non
         runs, added = update(area, now)
         if added:
             changed[ARCHIVE.format(area)] = runs
-        fresh = freshest(runs, df.index, now, area)
+        fresh = freshest(runs, df.index, now, latency(area))
         cols = {c: s.split(".")[1] for c, s in sources.items() if c in df}
         frames[g] = fresh[list(cols.values())].set_axis(list(cols), axis=1).combine_first(df)
         print(f"fresh weather {g}: {fresh.notna().all(axis=1).mean():.0%} of steps")  # no values

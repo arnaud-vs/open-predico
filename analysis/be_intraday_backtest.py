@@ -33,6 +33,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from openpredico.data import weathernext
+from openpredico.data.openmeteo import LATENCY
+from openpredico.live.fresh_weather import freshest
+
 RUNS = Path.home() / "Data/historical_db/V2/openmeteo_runs"
 OUT = Path(__file__).with_suffix("")  # analysis/be_intraday_backtest/ (gitignored)
 INPUTS = Path("/inputs") if Path("/inputs").exists() else OUT / "inputs"  # Modal: /inputs
@@ -54,11 +58,11 @@ VARS = [
 ]
 # folder -> (column suffix, latency after init, live D-1 run: hours after 00 UTC of D-1)
 MODELS = {
-    "ecmwf_ifs": ("ifs", pd.Timedelta("6h40min"), 0),
-    "ecmwf_aifs025_single": ("aifs", pd.Timedelta("5h38min"), 0),
-    "icon_d2": ("d2", pd.Timedelta("1h55min"), 3),
-    "knmi_harmonie_arome_netherlands": ("knmi", pd.Timedelta("2h36min"), 3),
-    "weathernext3": ("wn3", pd.Timedelta("7h45min"), -1),
+    "ecmwf_ifs": ("ifs", LATENCY["ecmwf_ifs"], 0),
+    "ecmwf_aifs025_single": ("aifs", LATENCY["ecmwf_aifs025_single"], 0),
+    "icon_d2": ("d2", LATENCY["icon_d2"], 3),
+    "knmi_harmonie_arome_netherlands": ("knmi", LATENCY["knmi_harmonie_arome_netherlands"], 3),
+    "weathernext3": ("wn3", weathernext.LATENCY, -1),
     # ponytail: latency not measured, assumed 3 h (runs every 3 h, 51 h ahead)
     "meteofrance_arome_france": ("arome", pd.Timedelta("3h"), 3),
 }
@@ -144,15 +148,7 @@ def weather(models: list[str], rule: str, runs: dict, times, origin, margin) -> 
         r = runs[folder]
         out = select(r, times, d1_runs(times, shift_h, latency, origin))
         if rule == "fresh" or (rule == "fresh_om" and folder != "weathernext3"):
-            inits = r.index.get_level_values(0).unique().sort_values()
-            avail = inits + latency
-            # horizon: latest run out at the origin; context: latest run out an hour before t
-            h = times >= origin
-            pos = avail.searchsorted(times - pd.Timedelta(hours=1), side="right") - 1
-            pos[h] = avail.searchsorted(origin, side="right") - 1
-            ok = pos >= 0
-            fr = select(r, times[ok], inits[pos[ok]])
-            out.loc[ok] = fr.combine_first(out.loc[ok]).to_numpy()
+            out = freshest(r, times, origin, latency).combine_first(out)  # D-1 where none
         cols.append(out.add_suffix(f"_{suffix}"))
     return pd.concat(cols, axis=1)
 
