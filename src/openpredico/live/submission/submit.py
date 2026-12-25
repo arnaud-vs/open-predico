@@ -6,6 +6,7 @@ Usage: python -m openpredico.live.submission.submit [--dry-run] [--target a,b]
 Needs the t0 and chronos extras: `uv sync --extra t0 --extra chronos`.
 """
 
+import argparse
 import sys
 
 import pandas as pd
@@ -62,5 +63,8 @@ def main(dry_run: bool, only: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    only = sys.argv[sys.argv.index("--target") + 1].split(",") if "--target" in sys.argv else None
-    main(dry_run="--dry-run" in sys.argv, only=only)
+    p = argparse.ArgumentParser()
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--target", help="comma-separated targets")
+    a = p.parse_args()
+    main(dry_run=a.dry_run, only=a.target.split(",") if a.target else None)

@@ -25,7 +25,7 @@ from openpredico.evaluation.metrics import daily_scores
 RESULTS = Path(__file__).resolve().parents[3] / "results"
 
 
-def score(preds: pd.DataFrame, tz: str = "Europe/Madrid") -> pd.DataFrame:
+def score(preds: pd.DataFrame, tz: str) -> pd.DataFrame:
     """Daily scores of one prediction file (days in `tz`); the `obs` column is the truth."""
     obs = preds.obs[~preds.index.duplicated()]  # intraday: one row per (origin, time)
     return daily_scores(preds[["q10", "q50", "q90"]], obs, tz)

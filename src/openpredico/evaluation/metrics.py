@@ -14,7 +14,7 @@ ALPHA = 0.2
 QUANTILES = {"q10": 0.1, "q50": 0.5, "q90": 0.9}
 
 
-def daily_scores(fc: pd.DataFrame, truth: pd.Series, tz: str = "Europe/Madrid") -> pd.DataFrame:
+def daily_scores(fc: pd.DataFrame, truth: pd.Series, tz: str) -> pd.DataFrame:
     """One row per local target day: rmse, winkler, mae, pinball, coverage.
 
     `fc` has q10/q50/q90 columns on a UTC index; `truth` is aligned by timestamp.

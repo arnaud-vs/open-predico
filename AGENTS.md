@@ -62,8 +62,8 @@ you changed. Never deploy `wind_pair/modal_app.py` without asking.
   plus a branch in `groups._column`; areas go in `geo`, not code); rebuild the benchmark version;
   ablate before going live.
 - **Add a target or product:** PLAN.md > Adding a target. A new product (e.g. D+N) is a wrapper in
-  `backtest.py` (origins + scored window), a `--product` choice in `experiment` (and `results`,
-  `ensemble`), a session rule in `submission/schedule.py`.
+  `backtest.py` (origins + scored window), a `product` value in experiments.toml (and a
+  `--product` choice in `results`, `ensemble`), a session rule in `submission/schedule.py`.
 - **Change the live model:** backtest it first; set `live_config`/`members` in targets.toml; dry
   run; deploy; record the decision with numbers in PLAN.md.
 

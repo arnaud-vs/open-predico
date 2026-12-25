@@ -6,7 +6,7 @@ QUANTILES = (0.1, 0.5, 0.9)
 
 
 def slot_climatology(
-    history: pd.Series, target_days: pd.DatetimeIndex, days: int = 28, tz: str = "Europe/Madrid"
+    history: pd.Series, target_days: pd.DatetimeIndex, days: int = 28, *, tz: str
 ) -> pd.DataFrame:
     """Quantiles per local quarter-hour of day, pooled over the last `days` days of `history`.
 

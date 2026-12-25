@@ -28,13 +28,12 @@ from datetime import datetime
 import pandas as pd
 from huggingface_hub import HfApi
 
-from openpredico.config import live_targets
+from openpredico.config import LIVE_CONFIG, live_targets
 from openpredico.data import hf
 from openpredico.data.benchmark import TARGET_COLUMNS, tso_forecast
 from openpredico.data.groups import build, column, fetch_source, load_groups
 from openpredico.evaluation.backtest import LAGS, PUBLICATION_LAG
 from openpredico.live.predico import Predico
-from openpredico.live.submission.forecast import CONFIG
 from openpredico.models.baselines import slot_climatology
 
 # ponytail: ENTSO-E revises truth for up to 35 days (PLAN.md); a week catches most of it
@@ -148,7 +147,7 @@ def main(full: bool = False) -> None:
             f = paths[run]
             fc = hf.download("live-private", f)
             fc.index = fc.index.as_unit("us")  # wind-pair runs are ns; mixed units join to object
-            fc = fc.assign(model=fc.get("model", CONFIG))  # pre-tag runs: CONFIG
+            fc = fc.assign(model=fc.get("model", LIVE_CONFIG))  # pre-tag runs
             inputs = hf.download("live-private", f.replace("forecasts/", "inputs/", 1))
             if run not in known:
                 features = [c for c in inputs.columns if c != TARGET_COLUMNS[name]]

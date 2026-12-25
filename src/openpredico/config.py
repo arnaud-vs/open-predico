@@ -22,6 +22,9 @@ TARGET_KEYS = {
 }
 KINDS = {"market", "generation"}
 
+LIVE_CONFIG = "t0gamma_cov_ctx90"  # default live D+1 config (targets.toml `live_config`)
+CONTEXT_DAYS = 90  # live context window, days
+
 
 def load_targets(path: Path = CONFIGS / "targets.toml") -> dict[str, dict]:
     """Return {target_name: definition}, raising ValueError on any invalid entry."""

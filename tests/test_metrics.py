@@ -12,11 +12,11 @@ def test_daily_scores_match_predico_formulas_and_skip_missing_steps():
     truth.iloc[100:110] = np.nan  # day 2: missing steps left out, day still scored
     truth.iloc[110] = 3.0  # miss on day 2, averaged over its 86 known steps
 
-    s = daily_scores(fc, truth)
+    s = daily_scores(fc, truth, "Europe/Madrid")
     assert len(s) == 2
     assert np.isclose(s.iloc[1].winkler, 2 + 10 / 86)
     assert np.isclose(s.iloc[1].coverage, 85 / 86)
-    assert daily_scores(fc, truth * np.nan).empty  # no truth at all -> no days
+    assert daily_scores(fc, truth * np.nan, "Europe/Madrid").empty  # no truth at all -> no days
     d = s.iloc[0]
     assert np.isclose(d.rmse, np.sqrt(4 / 96))  # one error of 2, squared, mean, then sqrt
     assert np.isclose(d.winkler, 2 + 10 / 96)  # width 2 everywhere + 10 * 1 once

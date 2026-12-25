@@ -118,7 +118,7 @@ def run(
         elif model == "slot_climatology":
 
             def predict(past, future, days, tz=tz):
-                return slot_climatology(past.iloc[:, 0], days, context_days, tz)
+                return slot_climatology(past.iloc[:, 0], days, context_days, tz=tz)
         else:
             predict = adapter.make_predict(weights, context_days, CATEGORICAL)
         start = time.time()

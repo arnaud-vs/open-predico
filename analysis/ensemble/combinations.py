@@ -3,7 +3,7 @@
 Reads the published backtest predictions (benchmark/predictions/dayahead/<config>/<target>.parquet),
 averages q10/q50/q90 over every combination of 2-3 members (the live Belgian recipe), and scores
 them with Predico's daily metrics on the days every candidate covers. Ratios are to the live
-config (forecast.CONFIG). TimesFM 3 and TimeH2O weights are non-commercial: benchmark only.
+config (LIVE). TimesFM 3 and TimeH2O weights are non-commercial: benchmark only.
 A combination worth keeping becomes a backtest config: `evaluation.ensemble` (e.g.
 `t0chronos2_cov_ctx90`), scored into `results/` like any other.
 
@@ -43,7 +43,7 @@ def main() -> None:
         rows = {}
         for k in (1, 2, 3):
             for members in combinations(preds, k):
-                s = score(mean([preds[m].reindex(common) for m in members])).mean()
+                s = score(mean([preds[m].reindex(common) for m in members]), "Europe/Madrid").mean()
                 name = " + ".join(m.split("_")[0] for m in members)
                 nc = "yes" if NON_COMMERCIAL & set(members) else ""
                 rows[name] = {"rmse": s.rmse, "winkler": s.winkler, "non_commercial": nc}

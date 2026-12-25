@@ -8,11 +8,11 @@ import pandas as pd
 import requests
 from huggingface_hub.errors import RemoteEntryNotFoundError
 
+from openpredico.config import CONTEXT_DAYS
 from openpredico.data import hf
 from openpredico.data.benchmark import load as load_benchmark
 from openpredico.data.groups import ARCHIVE, build, load_groups, repo
 from openpredico.data.weather import openmeteo
-from openpredico.live.submission.forecast import CONTEXT_DAYS
 
 # Days refetched before an archive's frontier each run, per source; refetched values win.
 # ESIOS overwrites some forecasts after publication (PLAN: Benchmark), later revisions unchecked;

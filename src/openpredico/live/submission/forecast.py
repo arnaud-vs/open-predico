@@ -2,14 +2,14 @@
 intraday targets from now) plus slot-climatology D+2..D+10, cut exactly as in the backtest.
 
 `members` in targets.toml picks the live models (MEMBERS, default t0); their quantiles are
-averaged.
+averaged. Belgium runs Chronos-3.
 """
 
 from collections.abc import Callable
 
 import pandas as pd
 
-from openpredico.config import live_targets
+from openpredico.config import CONTEXT_DAYS, LIVE_CONFIG, live_targets
 from openpredico.data.benchmark import CATEGORICAL, features
 from openpredico.evaluation.backtest import clip, cut_past
 from openpredico.models.baselines import slot_climatology
@@ -18,15 +18,13 @@ from openpredico.models.tsfm import chronos, t0
 
 MODEL = "theforecastingcompany/t0-gamma"  # best Apache-2.0 model in the backtest
 
-CONFIG, FALLBACK = "t0gamma_cov_ctx90", "slot_climatology_28d"  # backtest config names
+FALLBACK = "slot_climatology_28d"  # backtest config name
 
 MEMBERS = {  # Apache-2.0 all; Chronos-3 runs through the Chronos-2 adapter (same API)
     "t0": (t0, MODEL),
     "chronos2": (chronos, "amazon/chronos-2"),
     "chronos3": (chronos, "amazon/chronos-3"),
 }
-
-CONTEXT_DAYS = 90
 
 HORIZON_DAYS = 10
 
@@ -36,8 +34,8 @@ def forecast(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(forecast D+1..D+10 within 240 h, exact model inputs). Same cut as the backtest.
 
-    `intraday` targets (hourly challenges) are forecast from now: t0 covers the rest of today
-    and D+1, climatology the days after.
+    `intraday` targets (hourly challenges) are forecast from now: the D+1 model covers the rest of
+    today and D+1, climatology the days after.
     """
     t = live_targets()[target]
     tz = t["timezone"]
@@ -51,7 +49,7 @@ def forecast(
     future = history.loc[history.index < stop, future_cols]
     # Known-future columns are needed on D+1, and for intraday runs also on the rest of today. A
     # model still missing steps (before its D-1 run lands, `archived` fills D+1 from the run a
-    # day older where that run reaches) is left out: t0 never gets NaN known-future inputs.
+    # day older where that run reaches) is left out: models never get NaN known-future inputs.
     intraday = t.get("intraday", False)
     lo, hi = (now if intraday else days[0]), stop
     needed = (future.index >= lo) & (future.index < hi)
@@ -68,7 +66,10 @@ def forecast(
         d1 = predict(past, future, days[:1])
     rest = slot_climatology(past.iloc[:, 0], days[1:], tz=tz)  # D+2..D+10: unpaid fallback
     fc = clip(
-        pd.concat([d1.assign(model=t.get("live_config", CONFIG)), rest.assign(model=FALLBACK)]), t
+        pd.concat(
+            [d1.assign(model=t.get("live_config", LIVE_CONFIG)), rest.assign(model=FALLBACK)]
+        ),
+        t,
     )
     # Predico accepts at most 240 h ahead, so the tail of D+10 is cut
     return fc[fc.index <= now + pd.Timedelta(hours=240)], pd.concat([past, future], axis=1)

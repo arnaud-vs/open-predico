@@ -6,6 +6,7 @@ Groups with a `weathernext:` column (licensed data) go to the private dataset `h
 """
 
 import argparse
+import functools
 import tomllib
 from datetime import date, timedelta
 from pathlib import Path
@@ -28,6 +29,7 @@ PRIVATE_PREFIXES = {"weathernext"}  # licence: never in the public benchmark
 BIDS_LADDER = CONFIGS.parent / "data" / "bids_ladder.parquet"
 
 
+@functools.cache  # parsed once; callers must not mutate the result
 def load_groups(path: Path = CONFIGS / "groups.toml") -> dict[str, dict]:
     """Return {group: {column: definition}}, raising ValueError on any invalid entry."""
     groups = tomllib.loads(path.read_text())
