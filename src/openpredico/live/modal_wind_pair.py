@@ -60,9 +60,9 @@ def worker(mode: str = "produce"):
                 raise ValueError("disable the pair before an incumbent-only rollback")
             import pandas as pd
 
-            from openpredico.live import submit
+            from openpredico.live import schedule, submit
 
-            if "germany_wind_50hertz_ca" not in submit.in_session(pd.Timestamp.now(tz="UTC")):
+            if "germany_wind_50hertz_ca" not in schedule.in_session(pd.Timestamp.now(tz="UTC")):
                 raise ValueError("wind session is not open")
             submit.main(dry_run=False, only=["germany_wind_50hertz_ca"])
             result = {"status": "incumbent_submitted"}

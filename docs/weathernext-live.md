@@ -73,7 +73,7 @@ Then commit and `modal deploy src/openpredico/live/modal_app.py`. The archive
 `weather-private/archive/weather_be_wn3.parquet` is seeded from the v6 backfill on the first run.
 
 If BigQuery fails live (auth, quota, run late), the lenient build leaves the WN3 columns out,
-`submit.forecast` drops them as missing on D+1 and the run submits with the other four weather
+`forecast.forecast` drops them as missing on D+1 and the run submits with the other four weather
 models (test `test_wn3_archive_is_private_and_a_bigquery_failure_drops_it`). Before ~06:45 UTC
 the D+1 run is not out: intraday runs then go without WN3 (each tries one query, ~20 s).
 

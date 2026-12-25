@@ -6,10 +6,13 @@ Read [PLAN.md](PLAN.md) before changing anything: it records every design decisi
 
 - `configs/targets.toml`: forecasting targets (Predico resource, truth source, origin, test period).
 - `configs/groups.toml`: feature columns, one line each, with `availability` = `future` | `past` (and an optional publication `lag`).
-- `src/openpredico/data/`: `esios.py` and `entsoe.py` (API clients), `groups.py` (builds feature frames), `hf.py` (Hugging Face storage).
+- `src/openpredico/data/`: API clients `esios.py`, `entsoe.py` (+ `entsoe_bids.py`), `elia.py`, `openmeteo.py` (weather runs), `weathernext.py` (WN3 via BigQuery, licensed: private HF only); `groups.py` (builds feature frames), `hf.py` (Hugging Face storage), `catalog.py` (input catalog for the dashboard).
 - `src/openpredico/models/`: `baselines.py`, `tsfm/` (one adapter per foundation model, optional extras).
-- `src/openpredico/evaluation/`: `backtest.py` (rolling origin), `metrics.py` (Predico's scores).
-- `src/openpredico/live/`: submission (`modal_app.py` tick every 15 min; `submit.py` with the feature archive on HF). The only code that touches Predico or secrets.
+- `src/openpredico/evaluation/`: `backtest.py` (rolling origin), `metrics.py` (Predico's scores), `experiment.py` (one backtest config), `results.py` (scores into `results/<config>.csv`).
+- `src/openpredico/live/`: the live service, the only code that touches Predico or secrets. `submit.py` (submit and save a run), `forecast.py` (live models, the forecast cut), `archive.py` (feature archive on HF), `schedule.py` (sessions, the 15-min tick), `hindcast.py`, `fresh_weather.py` (latest weather runs, intraday), `publish.py` (after the gate, dashboard), `telegram.py` (daily digest), `elia_mr.py` (Elia forecast vintages), `modal_*.py` (where and when).
+- Wind pair (Germany wind, research): `live/wind_pair*.py`, `models/wind_pair.py`, `models/wind_timestral.py`, `models/conformal.py`, `data/wind_weather.py`, `assets/wind-pair/`, `requirements/wind-pair.*`. A separate system on purpose: see docs/wind-pair-operations.md, leave it unless it breaks.
+- `results/`: daily scores per backtest config (`live_config` in targets.toml names the live one). `dashboard/`: static page built by `build.py` from HF.
+- `analysis/`: one-off studies behind decisions (outputs gitignored: they may hold licensed or other forecasters' data). `tools/`: operational one-shot scripts (backfills, seed builds).
 
 Adding a target? Read PLAN.md > Adding a target first: it lists the Spain-specific code left.
 

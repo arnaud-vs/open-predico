@@ -38,7 +38,7 @@ MARKETS = {
     "de-solar": {"germany_solar_50hertz_ca": "solar"},
     "be-solar": {"belgium_solar_opendata_elia": "solar_be"},
 }
-CONFIG = "t0gamma_cov_ctx90"  # = live.submit.CONFIG (not imported: it loads the t0 model code)
+CONFIG = "t0gamma_cov_ctx90"  # = live.forecast.CONFIG (not imported: it loads the t0 model code)
 LIVE_CONFIG = {  # market -> backtest config of its live model (targets.toml live_config)
     m: load_targets()[next(iter(shorts))].get("live_config", CONFIG)
     for m, shorts in MARKETS.items()

@@ -3,7 +3,7 @@
 Reads the published backtest predictions (benchmark/predictions/backtest/<config>/<target>.parquet),
 averages q10/q50/q90 over every combination of 2-3 members (the live Belgian recipe), and scores
 them with Predico's daily metrics on the days every candidate covers. Ratios are to the live
-config (submit.CONFIG). TimesFM 3 and TimeH2O weights are non-commercial: benchmark only.
+config (forecast.CONFIG). TimesFM 3 and TimeH2O weights are non-commercial: benchmark only.
 
     uv run python analysis/mfrr_ensemble.py
 """

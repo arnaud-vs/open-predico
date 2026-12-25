@@ -1,6 +1,6 @@
 import pandas as pd
 
-from openpredico.live.submit import not_ready
+from openpredico.live.schedule import not_ready
 
 BE = "belgium_solar_opendata_elia"
 
@@ -25,7 +25,7 @@ def test_not_ready_only_lists_our_uncovered_challenges():
 
 
 def test_in_session_is_the_hour_before_each_gate_and_always_for_intraday():
-    from openpredico.live.submit import in_session
+    from openpredico.live.schedule import in_session
 
     def at(hm):
         return in_session(pd.Timestamp(f"2026-11-09 {hm}", tz="Europe/Madrid"))
@@ -37,7 +37,7 @@ def test_in_session_is_the_hour_before_each_gate_and_always_for_intraday():
 
 
 def test_not_run_lists_session_targets_without_a_run_today_or_this_hour():
-    from openpredico.live.submit import not_run
+    from openpredico.live.schedule import not_run
 
     now = pd.Timestamp("2026-11-09 16:30", tz="Europe/Madrid").tz_convert("UTC")
     files = [
@@ -51,15 +51,15 @@ def test_not_run_lists_session_targets_without_a_run_today_or_this_hour():
 
 
 def test_missing_never_forecasts_a_challenge_before_its_session(monkeypatch):
-    from openpredico.live import submit
+    from openpredico.live import schedule
 
     class Api:
         def list_repo_files(self, *a, **k):
             return []
 
-    monkeypatch.setattr(submit, "HfApi", Api)
-    monkeypatch.setattr(submit, "pair_needs_retry", lambda *a: False)
+    monkeypatch.setattr(schedule, "HfApi", Api)
+    monkeypatch.setattr(schedule, "pair_needs_retry", lambda *a: False)
     now = pd.Timestamp("2026-11-15 12:30", tz="Europe/Madrid").tz_convert("UTC")
-    assert "spain_mfrr_price" not in submit.missing(_Client(), now)  # open, not ready, gate 17:00
+    assert "spain_mfrr_price" not in schedule.missing(_Client(), now)  # open, not ready, gate 17:00
     now = pd.Timestamp("2026-11-15 16:30", tz="Europe/Madrid").tz_convert("UTC")
-    assert {"spain_mfrr_energy", "spain_mfrr_price"} <= set(submit.missing(_Client(), now))
+    assert {"spain_mfrr_energy", "spain_mfrr_price"} <= set(schedule.missing(_Client(), now))

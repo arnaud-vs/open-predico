@@ -1,4 +1,4 @@
-"""Daily Predico submission on Modal. Logic lives in `submit.py`; this file only says where/when.
+"""Predico submission on Modal: logic in `schedule.py` / `submit.py`, this file says where/when.
 
 Deploy:  uv run --with modal modal deploy src/openpredico/live/modal_app.py
 Once:    uv run --with modal modal run src/openpredico/live/modal_app.py::tick
@@ -10,7 +10,7 @@ Secrets: Modal secret `open-predico` with ESIOS_TOKEN, ENTSOE_API_KEY, HF_TOKEN,
 
 import modal
 
-from openpredico.live.submit import MEMBERS
+from openpredico.live.forecast import MEMBERS
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -48,9 +48,9 @@ def tick() -> None:
     Same image as the forecast: a tick with nothing to do imports no torch and loads no model
     (seconds), so a separate light image would save little.
     """
-    from openpredico.live import submit
+    from openpredico.live import schedule
 
-    submit.check_and_retry()
+    schedule.check_and_retry()
 
 
 @app.function(

@@ -101,7 +101,7 @@ def test_valid_dst_bundle_and_consumer_tail(case, monkeypatch):
         out.iloc[:100].q50.eq(100).all() and out.iloc[100:].model.eq("slot_climatology_28d").all()
     )
     assert "wind_50hertz" in source
-    from openpredico.live.submit import validate
+    from openpredico.live.forecast import validate
 
     validate(out, case["now"])
 
@@ -234,7 +234,7 @@ def test_upgrade_retry_only_for_fallback_wind(case, monkeypatch):
 
 
 def test_main_prefers_pair_without_loading_incumbent_and_falls_back(case, monkeypatch):
-    from openpredico.live import submit
+    from openpredico.live import forecast, submit
 
     class Clock:
         @staticmethod
@@ -244,11 +244,11 @@ def test_main_prefers_pair_without_loading_incumbent_and_falls_back(case, monkey
     monkeypatch.setattr(submit.pd, "Timestamp", Clock)
     monkeypatch.setattr(submit, "ready_wind_pair", lambda *a: (case["forecast"], case["inputs"]))
     calls = []
-    monkeypatch.setattr(submit.t0, "load", lambda *a: calls.append("load"))
+    monkeypatch.setattr(forecast.t0, "load", lambda *a: calls.append("load"))
     submit.main(dry_run=True, only=[bundle.TARGET])
     assert calls == []
     monkeypatch.setattr(submit, "ready_wind_pair", lambda *a: None)
-    monkeypatch.setattr(submit.t0, "make_predict", lambda *a: object())
+    monkeypatch.setattr(forecast.t0, "make_predict", lambda *a: object())
     monkeypatch.setattr(submit, "build_frames", lambda *a, **k: {})
     monkeypatch.setattr(submit, "forecast", lambda *a: (case["forecast"], case["inputs"]))
     submit.main(dry_run=True, only=[bundle.TARGET])

@@ -33,8 +33,8 @@ from openpredico.data import hf
 from openpredico.data.groups import build, fetch_source, load_groups
 from openpredico.evaluation.backtest import LAGS, PUBLICATION_LAG
 from openpredico.evaluation.experiment import TARGET_COLUMNS, tso_forecast
+from openpredico.live.forecast import CONFIG
 from openpredico.live.predico import Predico
-from openpredico.live.submit import CONFIG
 from openpredico.models.baselines import slot_climatology
 
 # ponytail: ENTSO-E revises truth for up to 35 days (PLAN.md); a week catches most of it
