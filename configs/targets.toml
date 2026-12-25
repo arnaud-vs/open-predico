@@ -12,7 +12,7 @@
 
 [spain_mfrr_energy]
 predico_resource = "spain_mfrr_energy"
-live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
+live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: config.LIVE_CONFIG)
 members = ["t0", "chronos2"]  # live models, quantiles averaged (default: t0)
 column = "mfrr_energy"
 groups = [
@@ -34,7 +34,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [spain_mfrr_price]
 predico_resource = "spain_mfrr_price"
-live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
+live_config = "t0chronos2_cov_ctx90"  # backtest config of the live D+1 model (default: config.LIVE_CONFIG)
 members = ["t0", "chronos2"]  # live models, quantiles averaged (default: t0)
 column = "mfrr_price"
 groups = [
@@ -100,7 +100,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 predico_resource = "belgium_solar_opendata_elia"
 column = "solar_be"  # Predico's truth: ods032, then ods209/ods210 Total (data/tso/elia.py)
 groups = ["target_elia", "weather_be", "weather_be_d2", "weather_be_knmi", "weather_be_aifs", "weather_be_wn3", "capacity_be", "calendar"]
-live_config = "chronos3_cov_wn3_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
+live_config = "chronos3_cov_wn3_ctx90"  # backtest config of the live D+1 model (default: config.LIVE_CONFIG)
 members = ["chronos3"]  # live models, quantiles averaged (default: t0)
 fresh_weather = true
 unit = "MW"
