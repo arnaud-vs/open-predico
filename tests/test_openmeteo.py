@@ -1,6 +1,6 @@
 import pandas as pd
 
-from openpredico.data import openmeteo
+from openpredico.data.weather import openmeteo
 
 
 def test_each_local_day_reads_the_00z_run_of_the_day_before():
@@ -39,7 +39,7 @@ def test_errors_never_quote_the_api_key(monkeypatch):
     import pytest
     import requests
 
-    from openpredico.data import openmeteo
+    from openpredico.data.weather import openmeteo
 
     monkeypatch.setattr(openmeteo, "API_KEY", "SECRETKEY")
 

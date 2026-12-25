@@ -1,4 +1,4 @@
-from openpredico.data import entsoe
+from openpredico.data.tso import entsoe
 
 
 def doc(*periods):
@@ -36,7 +36,7 @@ def test_a03_carry_forward_per_series_then_sum(monkeypatch):
 
 
 def test_fetch_empty_range_needs_no_request():
-    from openpredico.data import entsoe
+    from openpredico.data.tso import entsoe
 
     s = entsoe.fetch("A75_B18+B19", "2026-11-10", "2026-11-09")  # publish before D+1 starts
     assert s.empty

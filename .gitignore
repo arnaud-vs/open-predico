@@ -20,6 +20,6 @@ __pycache__/
 dashboard/data/
 
 # Analysis outputs stay local: some hold other forecasters' platform data or licensed WN3 values
+analysis/out/
 analysis/**/*.html
 analysis/**/*.csv
-analysis/be_intraday_backtest/

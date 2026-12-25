@@ -1,7 +1,7 @@
 import pandas as pd
 import requests
 
-from openpredico.live import archive
+from openpredico.live.archive import features as archive
 
 
 def test_archived_fetches_only_new_days_and_keeps_old_ones(monkeypatch):

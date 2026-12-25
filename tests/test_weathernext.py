@@ -1,6 +1,6 @@
 import pandas as pd
 
-from openpredico.data import openmeteo, weathernext
+from openpredico.data.weather import openmeteo, weathernext
 
 
 def test_runs_cover_the_local_day_and_land_before_the_origin():

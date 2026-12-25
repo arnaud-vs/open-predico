@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from openpredico.models.conformal import calibrate, day_grid, total_point
+from openpredico.wind_pair.conformal import calibrate, day_grid, total_point
 
 
 def history(first="2026-09-14"):
@@ -110,7 +110,7 @@ def test_stale_history_fails_instead_of_reusing_old_intervals():
 
 
 def test_backtest_recalibrate_narrows_wide_bands_from_past_days_only():
-    from openpredico.models.conformal import recalibrate
+    from openpredico.wind_pair.conformal import recalibrate
 
     idx = pd.date_range("2026-01-01", "2026-03-31 23:45", freq="15min", tz="Europe/Brussels")
     obs = pd.Series(range(len(idx)), index=idx.tz_convert("UTC"), dtype=float) % 7

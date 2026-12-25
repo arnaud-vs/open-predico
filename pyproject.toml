@@ -15,10 +15,10 @@ dependencies = [
 [project.optional-dependencies]
 # ponytail: not on PyPI; unpinned GitHub install. Pin a commit once one is validated.
 timestral = ["timestral @ git+https://github.com/mistralai/timestral.git"]
-chronos2 = ["chronos-forecasting==3.0.0"]  # Chronos-2 and Chronos-3
+chronos = ["chronos-forecasting==3.0.0"]  # Chronos-2 and Chronos-3
 timesfm = ["timesfm[torch]==3.0.2"]  # TimesFM 3.0 weights: non-commercial licence
 t0 = ["tfc-t0[torch]==0.6.0"]
-# WeatherNext 3 from BigQuery (data/weathernext.py); Google Application Default Credentials
+# WeatherNext 3 from BigQuery (data/weather/weathernext.py); Google Application Default Credentials
 weathernext = ["google-cloud-bigquery>=3.25"]
 
 [tool.hatch.metadata]

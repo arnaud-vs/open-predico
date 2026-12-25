@@ -1,0 +1,32 @@
+import pandas as pd
+
+from openpredico.evaluation.backtest import PUBLICATION_LAG, intraday
+from openpredico.models.ensemble import mean
+
+
+def test_intraday_scores_the_next_gates_24_hours_from_what_was_out_at_the_origin():
+    idx = pd.date_range("2026-07-01", "2026-07-05", freq="15min", tz="UTC", inclusive="left")
+    hist = pd.DataFrame({"y": 1.0, "known": 2.0}, index=idx)
+    seen = {}
+
+    def predict(past, future, days):
+        seen[past.index.max()] = future.known.iloc[-1]
+        stop = (days.max() + pd.DateOffset(days=1)).tz_convert("UTC")
+        grid = pd.date_range(past.index[-1], stop, freq="15min", inclusive="neither")
+        return pd.DataFrame({"q10": 0.0, "q50": 1.0, "q90": 2.0}, index=grid)
+
+    origins = pd.DatetimeIndex(["2026-07-02 02:15", "2026-07-02 22:15"], tz="UTC")
+    out = intraday(predict, hist, origins, "Europe/Brussels", ["known"], lambda f, o: f + 1)
+    for o in origins:
+        rows = out[out.origin == o]
+        assert rows.index.min() == o.ceil("h") and len(rows) == 96  # [gate, gate + 24 h)
+    assert max(seen) < origins[-1] - PUBLICATION_LAG  # no lookahead in `past`
+    assert set(seen.values()) == {3.0}  # `weather` applied to `future`
+
+
+def test_ensemble_averages_quantiles_per_origin_and_time():
+    t = pd.DatetimeIndex(["2026-07-02 03:00"] * 2, tz="UTC")
+    a = pd.DataFrame({"q10": [0, 2], "q50": [1, 3], "q90": [2, 4], "obs": 5.0, "origin": [1, 2]}, t)
+    b = a.assign(q50=[3, 5], origin=[1, 3])
+    m = mean([a, b])
+    assert len(m) == 1 and m.q50.iloc[0] == 2 and m.origin.iloc[0] == 1

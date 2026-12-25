@@ -2,9 +2,9 @@
 #
 # One table per group, one line per column:
 #   source       "esios:<id>", "calendar:<name>" (computed), "entsoe_bids:<column>" (bid ladder)
-#                "entsoe:<document>_<psr>" (ENTSO-E REST API, data/entsoe.py)
-#                or "openmeteo:<area>.<variable>" (weather forecasts, data/openmeteo.py)
-#                or "elia:solar.<field>" (Elia Open Data, Belgium total, data/elia.py)
+#                "entsoe:<document>_<psr>" (ENTSO-E REST API, data/tso/entsoe.py)
+#                or "openmeteo:<area>.<variable>" (weather forecasts, data/weather/openmeteo.py)
+#                or "elia:solar.<field>" (Elia Open Data, Belgium total, data/tso/elia.py)
 #   geo          ESIOS geo_id, for indicators published for several geos
 #   fill         value for missing quarter-hours (none = keep NaN)
 #   availability "future" = known for the target day before the gate
@@ -105,7 +105,7 @@ solar_forecast_50hertz = { source = "entsoe:A69_B16", availability = "past" }
 # A65 is due by 10:00 D-1 (2 h before the day-ahead auction; out by 10:12 on 2026-11-08)
 load_forecast_50hertz = { source = "entsoe:A65", availability = "future" }
 
-[weather_50hertz]  # Open-Meteo ECMWF IFS, 00 UTC run of D-1 (data/openmeteo.py), area means
+[weather_50hertz]  # Open-Meteo ECMWF IFS, 00 UTC run of D-1 (data/weather/openmeteo.py), area means
 wind_speed_100m = { source = "openmeteo:land.wind_speed_100m", availability = "future" }  # m/s
 wind_speed_10m = { source = "openmeteo:land.wind_speed_10m", availability = "future" }
 wind_speed_100m_offshore = { source = "openmeteo:offshore.wind_speed_100m", availability = "future" }
@@ -153,7 +153,7 @@ diffuse_radiation_be_aifs = { source = "openmeteo:be_aifs.diffuse_radiation", av
 cloud_cover_be_aifs = { source = "openmeteo:be_aifs.cloud_cover", availability = "future" }
 temperature_2m_be_aifs = { source = "openmeteo:be_aifs.temperature_2m", availability = "future" }
 
-# Google DeepMind WeatherNext 3 (BigQuery, data/weathernext.py), ensemble mean, 23 UTC run of
+# Google DeepMind WeatherNext 3 (BigQuery, data/weather/weathernext.py), ensemble mean, 23 UTC run of
 # D-2, nearest 0.1 deg cell per point, same weights. Licensed: private HF dataset only.
 [weather_be_wn3]
 ghi_be_wn3 = { source = "weathernext:be_wn3.shortwave_radiation", availability = "future" }

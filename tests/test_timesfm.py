@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from openpredico.evaluation.backtest import backtest
+from openpredico.evaluation.backtest import dayahead
 from openpredico.models.tsfm.timesfm import make_predict
 
 
@@ -19,7 +19,7 @@ def test_backtest_with_covariates_on_dst_day():
     hist = pd.DataFrame({"y": 1.0, "past": 2.0, "known": 3.0, "qh": idx.hour * 4}, index=idx)
     day = pd.date_range("2026-03-29", periods=1, tz="Europe/Madrid")  # 23 h day
 
-    out = backtest(make_predict(_Fake()), hist, day, future_cols=["known", "qh"])
+    out = dayahead(make_predict(_Fake()), hist, day, future_cols=["known", "qh"])
     assert len(out) == 92
     assert out.index[0] == day[0].tz_convert("UTC")
     assert (out.q10 == 0).all() and (out.q50 == 4).all() and (out.q90 == 8).all()

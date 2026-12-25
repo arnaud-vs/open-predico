@@ -14,7 +14,9 @@ import pandas as pd
 from dateutil.easter import easter
 
 from openpredico.config import CONFIGS, load_targets
-from openpredico.data import elia, entsoe, entsoe_bids, esios, hf, openmeteo, weathernext
+from openpredico.data import hf
+from openpredico.data.tso import elia, entsoe, entsoe_bids, esios
+from openpredico.data.weather import openmeteo, weathernext
 
 TZ = "Europe/Madrid"  # ESIOS local time; calendar default (Spain's targets)
 COLUMN_KEYS = {"source", "geo", "fill", "availability", "lag"}
@@ -48,6 +50,9 @@ def load_groups(path: Path = CONFIGS / "groups.toml") -> dict[str, dict]:
             seen_columns.add(name)
             seen_sources.add(source)
     return groups
+
+
+ARCHIVE = "archive/{}.parquet"  # live feature archive per non-calendar group, in `repo(group)`
 
 
 def repo(group: str) -> str:

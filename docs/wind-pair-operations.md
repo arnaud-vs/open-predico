@@ -48,7 +48,7 @@ A GPU-enabled Modal workspace/payment setup is required; check its resource allo
 - Weather banks are the latest approved causal bank no later than each issue. They are
   initialized from independent T0 raw-weather utility forecasts and held until a reviewed asset update; **weather-bank
   refitting is not automatic**. Pair-model weights and conformal calibration update daily.
-- Truth is existing `data/entsoe.py`: A75 B19/B18 in the 50Hertz control area. The official
+- Truth is existing `data/tso/entsoe.py`: A75 B19/B18 in the 50Hertz control area. The official
   total is their sum. Recent truth revisions and missing collection periods are refetched;
   every snapshot records acquisition time. Truth is never filled by this feature.
 - Q50 is the sum of component ensembles, clipped to target capacity. Total Q10/Q90 come from
@@ -85,7 +85,7 @@ use 60 training days, **7 September–5 November**, not observations through yes
 recent days must be caught up during bootstrap. Weather-bank refitting remains a reviewed
 asset update; rolling model-pair weights and conformal calibration update automatically.
 
-`tools/build_wind_pair_seed.py --clean-run /secure/clean-refit` verifies the sealed refit's
+`src/openpredico/wind_pair/build_seed.py --clean-run /secure/clean-refit` verifies the sealed refit's
 checksums, model revisions and clean provenance, and attaches its immutable manifest reference
 as `production_approval`. The default legacy builder still writes `approved: false`. Do not
 relabel the old seed. A clean provenance reference does not establish new holdout skill or
@@ -94,7 +94,7 @@ replace operator checks of model/data terms and successful cloud operation.
 To reproduce the clean artifact from private caches and the supplied sealed refit:
 
 ```sh
-python tools/build_wind_pair_seed.py --research-root /secure/research-outputs --clean-run /secure/clean-refit --output assets/wind-pair/wind-pair-clean-seed.zip
+python src/openpredico/wind_pair/build_seed.py --research-root /secure/research-outputs --clean-run /secure/clean-refit --output assets/wind-pair/wind-pair-clean-seed.zip
 ```
 
 ## Maintainer steps (run from this repo checkout)
@@ -115,7 +115,7 @@ python tools/build_wind_pair_seed.py --research-root /secure/research-outputs --
    weather secret from a file **outside the checkout**, using your provider's licensed
    single-runs HTTPS endpoint and key. The empty template is `docs/wind-weather.env.example`.
    Until that secret exists, the producer uses the free Open-Meteo endpoint (as the incumbent's
-   ECMWF weather does); add the secret back to `modal_wind_pair.py` once a paid key exists.
+   ECMWF weather does); add the secret back to `wind_pair/modal_app.py` once a paid key exists.
    Never paste credentials into chat, commit them, or put keys on the command line.
 
    ```sh
@@ -136,8 +136,8 @@ python tools/build_wind_pair_seed.py --research-root /secure/research-outputs --
 
    ```sh
    (cd assets/wind-pair && shasum -a 256 -c wind-pair-clean-seed.zip.sha256)
-   uv run --with modal==1.6.3 modal run src/openpredico/live/modal_wind_pair.py::bootstrap --seed assets/wind-pair/wind-pair-clean-seed.zip
-   uv run --with modal==1.6.3 modal run src/openpredico/live/modal_wind_pair.py::smoke
+   uv run --with modal==1.6.3 modal run src/openpredico/wind_pair/modal_app.py::bootstrap --seed assets/wind-pair/wind-pair-clean-seed.zip
+   uv run --with modal==1.6.3 modal run src/openpredico/wind_pair/modal_app.py::smoke
    ```
 
    `bootstrap` installs checksummed state, backs up the seed privately on HF, fetches missing
@@ -152,8 +152,8 @@ python tools/build_wind_pair_seed.py --research-root /secure/research-outputs --
 4. After successful cloud smoke validation, deploy **both** apps from this checkout:
 
    ```sh
-   uv run --with modal==1.6.3 modal deploy src/openpredico/live/modal_wind_pair.py
-   uv run --with modal==1.6.3 modal deploy src/openpredico/live/modal_app.py
+   uv run --with modal==1.6.3 modal deploy src/openpredico/wind_pair/modal_app.py
+   uv run --with modal==1.6.3 modal deploy src/openpredico/live/submission/modal_app.py
    ```
 
    The first command adds the new producer schedule. The second updates the existing app
@@ -163,7 +163,7 @@ python tools/build_wind_pair_seed.py --research-root /secure/research-outputs --
    If first deployment misses both producer crons, a one-off run is possible **before 13:30**:
 
    ```sh
-   uv run --with modal==1.6.3 modal run src/openpredico/live/modal_wind_pair.py::worker --mode produce
+   uv run --with modal==1.6.3 modal run src/openpredico/wind_pair/modal_app.py::worker --mode produce
    ```
 
    After 13:30, do not backdate a new run; retain today's incumbent and use the next scheduled
@@ -202,9 +202,9 @@ If a pair was already submitted today and the German session is still open, expl
 it with the incumbent for **wind only**:
 
 ```sh
-uv run --with modal==1.6.3 modal deploy src/openpredico/live/modal_wind_pair.py
-uv run --with modal==1.6.3 modal deploy src/openpredico/live/modal_app.py
-uv run --with modal==1.6.3 modal run src/openpredico/live/modal_wind_pair.py::restore_incumbent
+uv run --with modal==1.6.3 modal deploy src/openpredico/wind_pair/modal_app.py
+uv run --with modal==1.6.3 modal deploy src/openpredico/live/submission/modal_app.py
+uv run --with modal==1.6.3 modal run src/openpredico/wind_pair/modal_app.py::restore_incumbent
 ```
 
 The rollback entrypoint refuses to run if the flag is still enabled or the wind session is

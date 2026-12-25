@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from openpredico.data.entsoe_bids import ladder, read_xml
+from openpredico.data.tso.entsoe_bids import ladder, read_xml
 
 
 def test_ladder_walks_merit_order_per_direction():

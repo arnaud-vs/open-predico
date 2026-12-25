@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from openpredico.live import elia_mr
+from openpredico.live.archive import elia_mr
 
 
 def test_snapshot_is_utc_deduplicated_and_stamped():

@@ -1,6 +1,6 @@
 import pandas as pd
 
-from openpredico.live.publish import freshest, scored
+from openpredico.live.publish.publish import freshest, scored
 
 TZ = "Europe/Madrid"
 
@@ -25,7 +25,7 @@ def test_scored_takes_latest_run_before_each_gate_and_hides_open_days():
 
 
 def test_gate_closes_is_d_minus_1_at_gate_local():
-    from openpredico.live.publish import gate_closes
+    from openpredico.live.publish.publish import gate_closes
 
     idx = pd.DatetimeIndex(["2026-11-06 23:00", "2026-11-07 22:45"], tz="UTC")  # Nov 7 Madrid
     closes = gate_closes(idx, TZ, "17:00")
@@ -33,7 +33,7 @@ def test_gate_closes_is_d_minus_1_at_gate_local():
 
 
 def test_incremental_window_reads_only_the_runs_predico_sliced():
-    from openpredico.live.publish import WINDOW_DAYS, runs_to_read, window_start
+    from openpredico.live.publish.publish import WINDOW_DAYS, runs_to_read, window_start
 
     now = pd.Timestamp("2026-11-20 17:00", tz="UTC")  # Nov 21 gate (16:00 UTC) passed
     published = pd.date_range("2026-11-01", "2026-11-20 23:45", freq="15min", tz=TZ)

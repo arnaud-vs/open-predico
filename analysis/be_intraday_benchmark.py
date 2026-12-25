@@ -27,8 +27,10 @@ from pathlib import Path
 import pandas as pd
 from huggingface_hub import HfApi
 
-from openpredico.data import elia, hf
+from openpredico.data import hf
+from openpredico.data.tso import elia
 
+OUT = Path(__file__).parent / "out"
 TARGET = "belgium_solar_opendata_elia"
 TZ = "Europe/Brussels"
 FIRST_DAY = "2026-11-23"  # first full day of hourly intraday runs
@@ -182,7 +184,8 @@ def plot(daily: pd.DataFrame, by_lead: pd.DataFrame, lead0: pd.DataFrame) -> Non
         legend=dict(groupclick="togglegroup"),
     )
     fig.update_traces(hovertemplate="%{y:.0f}")
-    fig.write_html(Path(__file__).with_suffix(".html"), include_plotlyjs="cdn")
+    OUT.mkdir(exist_ok=True)
+    fig.write_html(OUT / "be_intraday_benchmark.html", include_plotlyjs="cdn")
 
 
 if __name__ == "__main__":

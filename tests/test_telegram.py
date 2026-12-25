@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from openpredico.live import telegram
+from openpredico.live.feedback import telegram
 
 
 def test_webhook_secret_is_fixed_per_token_and_checked():

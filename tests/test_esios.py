@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from openpredico.data.esios import to_series
+from openpredico.data.tso.esios import to_series
 
 START, END = pd.Timestamp("2026-10-01", tz="UTC"), pd.Timestamp("2026-10-02", tz="UTC")
 

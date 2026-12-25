@@ -1192,7 +1192,7 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-chronos2 = [
+chronos = [
     { name = "chronos-forecasting" },
 ]
 t0 = [
@@ -1217,7 +1217,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "chronos-forecasting", marker = "extra == 'chronos2'", specifier = "==3.0.0" },
+    { name = "chronos-forecasting", marker = "extra == 'chronos'", specifier = "==3.0.0" },
     { name = "google-cloud-bigquery", marker = "extra == 'weathernext'", specifier = ">=3.25" },
     { name = "huggingface-hub", specifier = ">=0.34" },
     { name = "pandas", specifier = ">=2.2" },
@@ -1227,7 +1227,7 @@ requires-dist = [
     { name = "timesfm", extras = ["torch"], marker = "extra == 'timesfm'", specifier = "==3.0.2" },
     { name = "timestral", marker = "extra == 'timestral'", git = "https://github.com/mistralai/timestral.git" },
 ]
-provides-extras = ["timestral", "chronos2", "timesfm", "t0", "weathernext"]
+provides-extras = ["timestral", "chronos", "timesfm", "t0", "weathernext"]
 
 [package.metadata.requires-dev]
 dev = [

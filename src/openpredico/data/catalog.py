@@ -18,8 +18,8 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from openpredico.data.esios import BASE_URL
 from openpredico.data.groups import load_groups
+from openpredico.data.tso.esios import BASE_URL
 
 LISTS = {"esios": "indicators", "esios_offer": "offer_indicators"}
 CALENDAR = {

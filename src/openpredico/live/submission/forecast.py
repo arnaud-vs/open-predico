@@ -1,0 +1,94 @@
+"""Live forecast of one target: the D+1 model (the target's groups as covariates, 90-day context;
+intraday targets from now) plus slot-climatology D+2..D+10, cut exactly as in the backtest.
+
+`members` in targets.toml picks the live models (MEMBERS, default t0); their quantiles are
+averaged.
+"""
+
+from collections.abc import Callable
+
+import pandas as pd
+
+from openpredico.config import live_targets
+from openpredico.evaluation.backtest import clip, cut_past
+from openpredico.evaluation.experiment import CATEGORICAL, features
+from openpredico.models.baselines import slot_climatology
+from openpredico.models.ensemble import mean
+from openpredico.models.tsfm import chronos, t0
+
+MODEL = "theforecastingcompany/t0-gamma"  # best Apache-2.0 model in the backtest
+
+CONFIG, FALLBACK = "t0gamma_cov_ctx90", "slot_climatology_28d"  # backtest config names
+
+MEMBERS = {  # Apache-2.0 all; Chronos-3 runs through the Chronos-2 adapter (same API)
+    "t0": (t0, MODEL),
+    "chronos2": (chronos, "amazon/chronos-2"),
+    "chronos3": (chronos, "amazon/chronos-3"),
+}
+
+CONTEXT_DAYS = 90
+
+HORIZON_DAYS = 10
+
+
+def forecast(
+    target: str, frames: dict[str, pd.DataFrame], predict: Callable, now: pd.Timestamp
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(forecast D+1..D+10 within 240 h, exact model inputs). Same cut as the backtest.
+
+    `intraday` targets (hourly challenges) are forecast from now: t0 covers the rest of today
+    and D+1, climatology the days after.
+    """
+    t = live_targets()[target]
+    tz = t["timezone"]
+    # ponytail: the >90%-missing column drop is decided on the live window, not the backtest's
+    history, future_cols = features(frames, target)
+    days = pd.date_range(
+        now.tz_convert(tz).normalize() + pd.Timedelta(days=1), periods=HORIZON_DAYS, tz=tz
+    )
+    stop = (days[0] + pd.DateOffset(days=1)).tz_convert("UTC")
+    past = cut_past(history, now)
+    future = history.loc[history.index < stop, future_cols]
+    # Known-future columns are needed on D+1, and for intraday runs also on the rest of today. A
+    # model still missing steps (before its D-1 run lands, `archived` fills D+1 from the run a
+    # day older where that run reaches) is left out: t0 never gets NaN known-future inputs.
+    intraday = t.get("intraday", False)
+    lo, hi = (now if intraday else days[0]), stop
+    needed = (future.index >= lo) & (future.index < hi)
+    late = [c for c in future_cols if future.loc[needed, c].isna().any()]
+    if late:  # left out rather than filled: TSFMs take any covariate set
+        print(f"{target}: left out, known-future columns with gaps: {late}")  # names
+        future_cols = [c for c in future_cols if c not in late]
+        future, past = future[future_cols], past.drop(columns=late)
+    past = past.drop(columns=future_cols)
+    if intraday:
+        d1 = predict(past, future, days[:1], start=now)
+        d1 = d1[d1.index > now]
+    else:
+        d1 = predict(past, future, days[:1])
+    rest = slot_climatology(past.iloc[:, 0], days[1:], tz=tz)  # D+2..D+10: unpaid fallback
+    fc = clip(
+        pd.concat([d1.assign(model=t.get("live_config", CONFIG)), rest.assign(model=FALLBACK)]), t
+    )
+    # Predico accepts at most 240 h ahead, so the tail of D+10 is cut
+    return fc[fc.index <= now + pd.Timedelta(hours=240)], pd.concat([past, future], axis=1)
+
+
+def predictor(members: list[str], loaded: dict) -> Callable:
+    """`predict` of the members' ensemble (models/ensemble.py `mean`). Models load once into
+    `loaded`, on first use."""
+    for m in members:
+        if m not in loaded:
+            module, repo = MEMBERS[m]
+            loaded[m] = module.make_predict(module.load(repo), CONTEXT_DAYS, CATEGORICAL)
+    fs = [loaded[m] for m in members]
+    return lambda *a, **kw: mean([f(*a, **kw) for f in fs])
+
+
+def validate(fc: pd.DataFrame, now: pd.Timestamp) -> None:
+    assert fc.notna().all().all(), "NaN in forecast"
+    assert (fc.q10 <= fc.q50).all() and (fc.q50 <= fc.q90).all(), "quantiles cross"
+    assert fc.index.min() > now and fc.index.max() - now <= pd.Timedelta(hours=240), (
+        "outside horizon"
+    )
+    assert (fc.index.to_series().diff().dropna() == pd.Timedelta("15min")).all(), "grid has gaps"

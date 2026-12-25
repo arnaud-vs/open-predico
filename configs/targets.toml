@@ -3,9 +3,9 @@
 # kind:   "market"     -> no clipping, values may be negative
 #         "generation" -> clipped to [0, capacity]
 # origin: local time on D-1 when the forecast is made (the live run is later: 14:15 for a
-#         15:00 gate, 16:15 for 17:00; live/modal_app.py)
+#         15:00 gate, 16:15 for 17:00; live/submission/modal_app.py)
 # intraday (optional): Predico's hourly challenges; live submits every hour, from now
-# fresh_weather (optional): Open-Meteo columns from the latest runs (live/fresh_weather.py)
+# fresh_weather (optional): Open-Meteo columns from the latest runs (live/submission/fresh_weather.py)
 # gate:   local time on D-1 when Predico closes the D+1 session
 # column: the target's column in `groups`, whose source is `truth`
 # groups: feature groups (configs/groups.toml) the target's models see
@@ -59,7 +59,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 [germany_wind_50hertz_ca]
 predico_resource = "germany_wind_50hertz_ca"
 # Predico's truth: ENTSO-E A75 B18 + B19 (offshore + onshore), 10YDE-VE-------2, each series
-# carried forward before summing (data/entsoe.py)
+# carried forward before summing (data/tso/entsoe.py)
 truth = "entsoe:A75_B18+B19"
 column = "wind_50hertz"
 groups = [
@@ -102,7 +102,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [belgium_solar_opendata_elia]
 predico_resource = "belgium_solar_opendata_elia"
-truth = "elia:solar.measured"  # Predico's truth: ods032, then ods209/ods210 Total (data/elia.py)
+truth = "elia:solar.measured"  # Predico's truth: ods032, then ods209/ods210 Total (data/tso/elia.py)
 column = "solar_be"
 groups = ["target_elia", "weather_be", "weather_be_d2", "weather_be_knmi", "weather_be_aifs", "weather_be_wn3", "capacity_be", "calendar"]
 live_config = "chronos3_cov_wn3_ctx90"  # backtest config of the live D+1 model (default: forecast.CONFIG)
@@ -115,8 +115,11 @@ timezone = "Europe/Brussels"
 origin = "09:00"  # D+1 gate 10:00 Brussels (Predico's Elia program)
 gate = "10:00"
 # Predico also opens a challenge every hour (gate at the next full hour, the next 24 h): live
-# submits every hour, forecast from now (live/schedule.py `in_session`, live/forecast.py `forecast`)
+# submits every hour, forecast from now (live/submission/schedule.py `in_session`, live/submission/forecast.py `forecast`)
 intraday = true
 test_period = ["2025-11-01", "2026-10-25"]  # weather benchmark v4 ends 2026-10-25
+# intraday backtest (experiment origin `Nh`): the weather run archive starts 2026-04-02; after
+# the benchmark (2026-10-25) the inputs come from the live feature archive (load_benchmark)
+intraday_test_period = ["2026-04-09", "2026-12-20"]
 # Elia's forecast (Predico's owner benchmark), scored as config elia_dayahead11h
 tso = { q10 = "tso_q10_be", q50 = "tso_q50_be", q90 = "tso_q90_be" }

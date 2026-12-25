@@ -16,7 +16,7 @@ From the repository root:
 
 ```sh
 (cd assets/wind-pair && shasum -a 256 -c wind-pair-clean-seed.zip.sha256)
-uv run --with modal==1.6.3 modal run src/openpredico/live/modal_wind_pair.py::bootstrap --seed assets/wind-pair/wind-pair-clean-seed.zip
+uv run --with modal==1.6.3 modal run src/openpredico/wind_pair/modal_app.py::bootstrap --seed assets/wind-pair/wind-pair-clean-seed.zip
 ```
 
 Follow [the operator guide](../../docs/wind-pair-operations.md) for secrets, cloud smoke,
@@ -44,7 +44,7 @@ Timestral component/pair forecasts and calibration residual history were regener
 TimesFM-derived weather banks or legacy forecast values enter this fixture. This seed is
 sufficient to reconstruct bootstrap state, not the complete raw-run research dataset needed
 to reproduce every historical inference from scratch. The seed builder is
-[`tools/build_wind_pair_seed.py`](../../tools/build_wind_pair_seed.py).
+[`src/openpredico/wind_pair/build_seed.py`](../../src/openpredico/wind_pair/build_seed.py).
 
 ## Sources and attribution
 

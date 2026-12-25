@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from openpredico.live import forecast as live_forecast
-from openpredico.live.forecast import forecast, validate
+from openpredico.live.submission import forecast as live_forecast
+from openpredico.live.submission.forecast import forecast, validate
 
 
 def test_forecast_t0_d1_then_climatology_no_lookahead():
@@ -120,9 +120,10 @@ def test_predictor_averages_members_and_loads_each_once(monkeypatch):
 
 
 def test_wn3_archive_is_private_and_a_bigquery_failure_drops_it(monkeypatch):
-    from openpredico.data import groups, weathernext
+    from openpredico.data import groups
+    from openpredico.data.weather import weathernext
     from openpredico.evaluation import experiment
-    from openpredico.live import archive
+    from openpredico.live.archive import features as archive
 
     tz, name = "Europe/Brussels", "belgium_solar_opendata_elia"
     targets = experiment.load_targets()

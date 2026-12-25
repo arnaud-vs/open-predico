@@ -54,7 +54,7 @@ Locally add `"weather_be_wn3"` to `belgium_solar_opendata_elia.groups` in `confi
 (step 4), then:
 
 ```bash
-uv run --with modal modal run src/openpredico/live/modal_app.py::dry_run --only belgium_solar_opendata_elia
+uv run --with modal modal run src/openpredico/live/submission/modal_app.py::dry_run --only belgium_solar_opendata_elia
 ```
 
 `modal run` uses the local files and app name `open-predico`. Expect `weathernext <run> UTC: N MB
@@ -69,7 +69,7 @@ dataset `weather-private`: the Modal `HF_TOKEN` needs read and write access to i
 groups = ["target_elia", "weather_be", "weather_be_d2", "weather_be_knmi", "weather_be_aifs", "weather_be_wn3", "capacity_be", "calendar"]
 ```
 
-Then commit and `modal deploy src/openpredico/live/modal_app.py`. The archive
+Then commit and `modal deploy src/openpredico/live/submission/modal_app.py`. The archive
 `weather-private/archive/weather_be_wn3.parquet` is seeded from the v6 backfill on the first run.
 
 If BigQuery fails live (auth, quota, run late), the lenient build leaves the WN3 columns out,

@@ -8,9 +8,12 @@ truth as `obs`) go to `<out>/<config>/<target>.parquet`, ready for `evaluation.r
 (univariate: no past, known-future or calendar covariates). `targets` limits the run to
 comma-separated targets. Repo `slot_climatology` runs that baseline over `context days`; repo
 `tso` scores the TSO's published forecast (targets.toml `tso` columns) instead of a model.
+Origin `<N>h` (e.g. `3h`) runs the intraday backtest instead (`intraday_run`) on the target's
+`intraday_test_period`; name such configs `..._intraday<N>h`: `evaluation.results` files them
+apart from the D+1 ones.
 
     python -m openpredico.evaluation.experiment <config> <repo> <context days> <out dir> \
-        [<device>] [<drop>] [<origin HH:MM, local; default from targets.toml>] [<targets>]
+        [<device>] [<drop>] [<origin HH:MM, local; default from targets.toml | Nh>] [<targets>]
 """
 
 import importlib
@@ -20,12 +23,14 @@ from pathlib import Path
 
 import pandas as pd
 from huggingface_hub import HfApi
-from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.errors import HfHubHTTPError, RemoteEntryNotFoundError
 
 from openpredico.config import load_targets
-from openpredico.data.groups import load_groups
+from openpredico.data.groups import ARCHIVE, build, load_groups
+from openpredico.data.groups import repo as group_repo
 from openpredico.data.hf import ORG, PRIVATE, download
-from openpredico.evaluation.backtest import backtest, clip
+from openpredico.data.weather import runs as weather_runs
+from openpredico.evaluation.backtest import clip, dayahead, intraday
 from openpredico.models.baselines import slot_climatology
 
 TARGET_COLUMNS = {name: t["column"] for name, t in load_targets().items()}
@@ -33,20 +38,26 @@ CATEGORICAL = ["qh_of_day", "weekday"]
 # Hugging Face org of the weights -> adapter module in models/tsfm/.
 ADAPTERS = {
     "mistralai": "timestral",
-    "amazon": "chronos2",
+    "amazon": "chronos",
     "google": "timesfm",
     "theforecastingcompany": "t0",
     "ContinuousIntelligence": "ciproto",
     "h2oai": "timeh2o",
 }
+INTRADAY_LEAD = pd.Timedelta("45min")
 MAX_NAN = 0.9  # columns missing more than this share of the history are dropped
 
 
-def load_benchmark(groups: set[str] | None = None) -> dict[str, pd.DataFrame]:
+def load_benchmark(
+    groups: set[str] | None = None, live_tail: bool = True
+) -> dict[str, pd.DataFrame]:
     """`groups` (default all) from the latest version folder (`v1/`, `v2/`, ...) holding each.
 
     Versions only add groups (v2: the 50Hertz ones); unpublished groups (`mfrr_bids`) are absent.
     Licensed groups (WeatherNext) come from the private dataset if this login can read it.
+    `live_tail`: after a group's benchmark span, its live feature archive (`groups.ARCHIVE`, what
+    live runs fetched: exact vintages) up to yesterday; calendar groups are computed, Elia and
+    ENTSO-E groups that aren't live inputs (the TSO forecasts) fetched from the source.
     """
     groups, latest = groups or load_groups().keys(), {}
     for repo in ("benchmark", PRIVATE):
@@ -61,7 +72,31 @@ def load_benchmark(groups: set[str] | None = None) -> dict[str, pd.DataFrame]:
             if version[:1] == "v" and version[1:].isdigit() and group in groups:
                 if int(version[1:]) >= int(latest.get(group, (repo, "v0"))[1][1:]):
                     latest[group] = repo, version
-    return {g: download(repo, f"{v}/{g}.parquet") for g, (repo, v) in latest.items()}
+    frames = {g: download(repo, f"{v}/{g}.parquet") for g, (repo, v) in latest.items()}
+    return extend(frames) if live_tail else frames
+
+
+def extend(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """Each group followed by its live archive after the benchmark span (see `load_benchmark`)."""
+    out, columns = {}, load_groups()
+    for g, df in frames.items():
+        if all(c["source"].startswith("calendar:") for c in columns[g].values()):
+            continue
+        try:
+            tail = download(group_repo(g), ARCHIVE.format(g))
+        except (HfHubHTTPError, RemoteEntryNotFoundError):  # not a live input: no archive
+            tail = df.iloc[:0]
+            kinds = {c["source"].split(":")[0] for c in columns[g].values()}
+            if kinds <= {"elia", "entsoe"}:  # fast public APIs (not ESIOS: it blocks bursts)
+                start = (df.index.max() + pd.Timedelta("15min")).tz_convert(None)
+                tail = build(g, start, pd.Timestamp.now(tz="UTC").floor("D").tz_convert(None))
+        out[g] = pd.concat([df, tail[tail.index > df.index.max()]])
+    end = max(df.index.max() for df in out.values()) + pd.Timedelta("15min")
+    for g in frames.keys() - out.keys():  # calendar: computed, no API
+        df = frames[g]
+        start = (df.index.max() + pd.Timedelta("15min")).tz_convert(None)
+        out[g] = pd.concat([df, build(g, start, end.tz_convert(None))])
+    return out
 
 
 def features(
@@ -102,6 +137,26 @@ def tso_forecast(t: dict, frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return pd.DataFrame({k: q.get(k, q["q50"]) for k in ("q10", "q50", "q90")})
 
 
+def intraday_run(predict, history, future, days, every, context_days, tz) -> pd.DataFrame:
+    """Intraday backtest on local `days`: gates every `every` (UTC-aligned), each origin
+    INTRADAY_LEAD before its gate (live ticks at :15), weather from the run archive as live
+    (weather_runs.overlay), only over the context window, where the model looks."""
+    lo = (days[0] - pd.Timedelta(days=1)).tz_convert("UTC").floor(every)
+    hi = (days[-1] + pd.DateOffset(days=1)).tz_convert("UTC")
+    origins = pd.date_range(lo, hi, freq=every, inclusive="left") - INTRADAY_LEAD
+    runs = {
+        a: download(PRIVATE, weather_runs.ARCHIVE.format(a)) for a in weather_runs.sources(future)
+    }
+    window = pd.Timedelta(days=context_days + 1)
+
+    def weather(f: pd.DataFrame, o: pd.Timestamp) -> pd.DataFrame:
+        tail = f.index >= o - window
+        return pd.concat([f[~tail], weather_runs.overlay(f[tail], runs, o, tz)])
+
+    preds = intraday(predict, history, origins, tz, future, weather)
+    return preds[preds.index.tz_convert(tz).normalize().isin(days)]
+
+
 def run(
     config: str,
     repo: str,
@@ -123,25 +178,31 @@ def run(
             print(f"{target}: skipped, groups not on HF: {sorted(missing)}")
             continue
         history, future = features(frames, target, drop)
-        days = pd.date_range(*t["test_period"], tz=t["timezone"])
+        tz = t["timezone"]
         if repo == "tso":  # the TSO's own forecast as published (targets.toml `tso`), not a model
             if "tso" not in t:
                 continue
-            preds = clip(tso_forecast(t, frames), t)
-            preds = preds[preds.index.tz_convert(t["timezone"]).normalize().isin(days)]
-            preds["obs"] = history[t["column"]]
-            preds.index.name = "time"
-            (out / config).mkdir(parents=True, exist_ok=True)
-            preds.to_parquet(out / config / f"{target}.parquet")
-            continue
-        if repo == "slot_climatology":
+            tso = tso_forecast(t, frames)
 
-            def predict(past, future, days, tz=t["timezone"]):
+            def predict(past, future, days, tso=tso, tz=tz):
+                return tso[tso.index.tz_convert(tz).normalize().isin(days)]
+
+        elif repo == "slot_climatology":
+
+            def predict(past, future, days, tz=tz):
                 return slot_climatology(past.iloc[:, 0], days, context_days, tz)
         else:
             predict = adapter.make_predict(model, context_days, CATEGORICAL)
         start = time.time()
-        preds = clip(backtest(predict, history, days, origin or t["origin"], future), t)
+        if origin.endswith("h"):  # intraday: a challenge every `origin` hours
+            if "intraday_test_period" not in t:
+                continue
+            days = pd.date_range(*t["intraday_test_period"], tz=tz)
+            preds = intraday_run(predict, history, future, days, origin, context_days, tz)
+        else:
+            days = pd.date_range(*t["test_period"], tz=tz)
+            preds = dayahead(predict, history, days, origin or t["origin"], future)
+        preds = clip(preds, t)
         print(
             f"{target}: {len(future)} future, {history.shape[1] - 1 - len(future)} past "
             f"columns, {len(days)} days in {time.time() - start:.0f} s"

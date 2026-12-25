@@ -21,10 +21,10 @@ from huggingface_hub.hf_api import RepoFile
 from huggingface_hub.utils.sha import git_hash
 
 from openpredico.config import load_targets
-from openpredico.data import openmeteo
 from openpredico.data.catalog import CALENDAR
 from openpredico.data.groups import load_groups
 from openpredico.data.hf import ORG, download
+from openpredico.data.weather import openmeteo
 from openpredico.evaluation.experiment import TARGET_COLUMNS, load_benchmark
 from openpredico.evaluation.metrics import daily_scores
 
@@ -294,7 +294,7 @@ def geo(out: Path) -> None:
     write(out, "geo.json", data)
 
 
-# The live submit cron runs at :15 in the hour before the gate (live/modal_app.py).
+# The live submit cron runs at :15 in the hour before the gate (live/submission/modal_app.py).
 SUBMIT_BEFORE_GATE = pd.Timedelta("45min")
 
 

@@ -26,7 +26,7 @@ These are the two most common contributions. Neither is required — any PR is f
 ### Add data (a feature)
 
 - **ESIOS feature:** one line in `configs/groups.toml` (`source = "esios:<id>"`, `availability = "future"` if known for the target day before the gate, otherwise `"past"`). No code.
-- **New source:** one fetch module in `src/openpredico/data/` (e.g. `entsoe.py`), then reference it as `source = "<prefix>:<id>"`.
+- **New source:** one fetch module in `src/openpredico/data/tso/` or `data/weather/` (e.g. `tso/entsoe.py`), then reference it as `source = "<prefix>:<id>"`.
 
 Add the source to [DATA_SOURCES.md](DATA_SOURCES.md). New columns land in the next benchmark dataset version. Data files never go in git.
 

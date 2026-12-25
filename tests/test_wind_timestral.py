@@ -4,8 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from openpredico.models.conformal import day_grid
-from openpredico.models.wind_timestral import MODEL, REVISION, load, point
+from openpredico.wind_pair.conformal import day_grid
+from openpredico.wind_pair.timestral import MODEL, REVISION, load, point
 
 
 def test_load_pins_tp_checkpoint(monkeypatch):

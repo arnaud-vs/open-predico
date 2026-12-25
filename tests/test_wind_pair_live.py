@@ -6,12 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from openpredico.live import wind_pair as producer
-from openpredico.live import wind_pair_bundle as bundle
-from openpredico.live import wind_pair_consumer as consumer
-from openpredico.live import wind_pair_state as state
-from openpredico.models import wind_pair as model
-from openpredico.models.conformal import day_grid
+from openpredico.wind_pair import bundle, consumer, model, producer, state
+from openpredico.wind_pair.conformal import day_grid
 
 
 @pytest.fixture
@@ -101,7 +97,7 @@ def test_valid_dst_bundle_and_consumer_tail(case, monkeypatch):
         out.iloc[:100].q50.eq(100).all() and out.iloc[100:].model.eq("slot_climatology_28d").all()
     )
     assert "wind_50hertz" in source
-    from openpredico.live.forecast import validate
+    from openpredico.live.submission.forecast import validate
 
     validate(out, case["now"])
 
@@ -234,7 +230,7 @@ def test_upgrade_retry_only_for_fallback_wind(case, monkeypatch):
 
 
 def test_main_prefers_pair_without_loading_incumbent_and_falls_back(case, monkeypatch):
-    from openpredico.live import forecast, submit
+    from openpredico.live.submission import forecast, submit
 
     class Clock:
         @staticmethod
@@ -373,7 +369,7 @@ def test_clean_asset_approval_requires_matching_provenance_and_checksums(case, t
     import runpy
     from pathlib import Path
 
-    tool = Path(producer.__file__).resolve().parents[3] / "tools/build_wind_pair_seed.py"
+    tool = Path(producer.__file__).resolve().parents[3] / "src/openpredico/wind_pair/build_seed.py"
     verify = runpy.run_path(str(tool))["verified_clean_run"]
     (tmp_path / "asset.txt").write_bytes(b"synthetic")
     cfg, _ = producer.config()
