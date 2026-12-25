@@ -77,8 +77,10 @@ class Predico:
         return self._get("market/session/coverage")
 
     def our_challenges(self, resource_name: str, since: str | None = None) -> list[dict]:
-        """Challenges of the resource for which Predico registered a session submission of ours,
-        with target day on or after `since` (YYYY-MM-DD; None: all). Callers fetch each one."""
+        """Day-ahead D+1 challenges of the resource for which Predico registered a session
+        submission of ours, with target day on or after `since` (YYYY-MM-DD; None: all). Callers
+        fetch each one. Intraday and D+2..D+10 challenges (Elia, since 2026-12) are left out: they
+        overlap D+1's quarter-hours, and the last registered submission would win."""
         subs = {
             s["market_session_challenge"] for s in self._get("market/challenge/submission")["data"]
         }
@@ -88,7 +90,10 @@ class Predico:
         return [
             c
             for c in challenges
-            if c["id"] in subs and (since is None or str(c["target_day"])[:10] >= since)
+            if c["id"] in subs
+            and c.get("challenge_type", "day_ahead") == "day_ahead"
+            and c.get("horizon_offset", 1) == 1
+            and (since is None or str(c["target_day"])[:10] >= since)
         ]
 
     def submitted_forecasts(self, challenges: list[dict]) -> pd.DataFrame:

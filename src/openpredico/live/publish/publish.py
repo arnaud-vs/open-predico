@@ -1,8 +1,8 @@
 """After gate closure: publish what Predico scored, with actuals, to the public HF `live` dataset.
 
 For each target day whose gate has passed, Predico sliced the latest run submitted before that
-gate, so that run's rows are what we publish. Days with no run before the gate stay absent (the
-dashboard shows them as missed).
+gate (for `intraday` targets possibly an hourly run under intraday/), so that run's rows are what
+we publish. Days with no run before the gate stay absent (the dashboard shows them as missed).
 
 Incremental: what is already published is the cursor. Only the days from the first unpublished
 one, and at least the last WINDOW_DAYS (truth revisions, late Predico scores), are recomputed;
@@ -138,12 +138,19 @@ def main(full: bool = False) -> None:
         if prev is not None:
             prev.index = prev.index.as_unit("us")
         start = window_start(None if prev is None else prev.index, tz, now)
-        paths = {_stamp(f): f for f in files if f.startswith(f"forecasts/{name}/")}
+        # intraday runs outside the D+1 session also submit D+1: Predico slices whichever
+        # run came last before the gate, so both folders are candidates
+        paths = {
+            _stamp(f): f
+            for f in files
+            if f.startswith((f"forecasts/{name}/", f"intraday/forecasts/{name}/"))
+        }
+        d1_runs = {r for r, f in paths.items() if f.startswith("forecasts/")}
         lag = LAGS.get(TARGET_COLUMNS[name], PUBLICATION_LAG)
         known = set() if old_runs is None else set(old_runs.run[old_runs.target == name])
         need = runs_to_read(list(paths), start, tz, t["gate"], now) if paths else set()
         runs, rows = {}, []
-        for run in sorted(need | (set(paths) - known)):
+        for run in sorted(need | (d1_runs - known)):  # runs.parquet: D+1 and sliced runs
             f = paths[run]
             fc = hf.download("live-private", f)
             fc.index = fc.index.as_unit("us")  # wind-pair runs are ns; mixed units join to object

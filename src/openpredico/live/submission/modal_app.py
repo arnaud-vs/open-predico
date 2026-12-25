@@ -60,15 +60,16 @@ def tick() -> None:
     memory=2048,
     timeout=1800,
 )
-def publish() -> None:
-    """Half an hour after each gate: publish what Predico scored, then rebuild the dashboard."""
+def publish(full: bool = False) -> None:
+    """Half an hour after each gate: publish what Predico scored, then rebuild the dashboard.
+    `modal run src/openpredico/live/submission/modal_app.py::publish --full` rebuilds every day."""
     import subprocess
     import sys
 
     from openpredico.live.publish import publish
 
     try:
-        publish.main()
+        publish.main(full=full)
     finally:  # the dashboard refreshes even if publishing failed (it shows what is there)
         # data only: the page (app.js, index.html) is this deploy's copy, often older than main;
         # the GitHub dashboard workflow pushes the page from main
