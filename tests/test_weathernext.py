@@ -120,3 +120,15 @@ def test_backfill_runs_resumes_and_keeps_each_run_with_its_leads(monkeypatch):
     asked.clear()
     weathernext.backfill_runs("2026-11-20 00:00Z", "2026-11-20 03:00Z")
     assert [r.hour for r in asked] == [2]  # only the missing run is asked again
+
+
+def test_fetch_run_puts_an_hour_on_its_four_quarters_labelled_at_their_end(monkeypatch):
+    run = pd.Timestamp("2026-12-27 00:00", tz="UTC")
+    hours = pd.date_range("2026-12-27 10:00", periods=2, freq="h", tz="UTC")  # hour starts
+    df = pd.DataFrame({"shortwave_radiation": [50.0, 60.0]}, index=hours)
+    monkeypatch.setattr(weathernext, "_client", lambda: None)
+    monkeypatch.setattr(weathernext, "_run", lambda client, r, areas: {"be_wn3": df})
+    out = weathernext.fetch_run(run, "be_wn3").shortwave_radiation
+    assert out[pd.Timestamp("2026-12-27 10:15", tz="UTC")] == 50  # 10:00-11:00 mean
+    assert out[pd.Timestamp("2026-12-27 11:00", tz="UTC")] == 50
+    assert out[pd.Timestamp("2026-12-27 11:15", tz="UTC")] == 60

@@ -1,21 +1,23 @@
 """Fresh weather for intraday targets (`fresh_weather = true` in targets.toml): keep the run
 archive up to date (`update`) and overwrite the D-1 Open-Meteo columns with the freshest run
 (`apply`; rule in data/weather/runs.py). 2026-12-21 study, Chronos-3, 238 days: mean daily RMSE
-302 vs 332 MW for the D-1 runs; AROME and a fresh WN3 as well: 283. WeatherNext 3 stays on its
-D-1 run: each BigQuery query costs.
+302 vs 332 MW for the D-1 runs; AROME and a fresh WN3 as well: 283, both live since 2026-12-27
+(WN3: one BigQuery query per new run, every weathernext.CYCLE).
 ponytail: the OneDrive seed used its own province coordinates (unknown), so its values differ
 a few % from live fetches at openmeteo.POINTS; the context turns all-live after ~90 days.
 """
+
+from concurrent.futures import ThreadPoolExecutor
 
 import pandas as pd
 import requests
 from huggingface_hub.errors import RemoteEntryNotFoundError
 
 from openpredico.data import hf
-from openpredico.data.weather import openmeteo
+from openpredico.data.weather import openmeteo, weathernext
 from openpredico.data.weather.runs import ARCHIVE, AREAS, VARS, latency, overlay, sources
 
-CATCH_UP = pd.Timedelta(days=7)  # oldest run `update` still fetches
+CATCH_UP = pd.Timedelta(days=14)  # oldest run `update` still fetches
 
 
 def update(area: str, now: pd.Timestamp) -> tuple[pd.DataFrame, bool]:
@@ -24,20 +26,31 @@ def update(area: str, now: pd.Timestamp) -> tuple[pd.DataFrame, bool]:
         runs = hf.download(hf.PRIVATE, ARCHIVE.format(area))
     except RemoteEntryNotFoundError:
         runs = pd.DataFrame()
-    cycle = pd.Timedelta(hours=openmeteo.CYCLE[openmeteo.AREA_MODEL.get(area, openmeteo.MODEL)])
+    wn3 = area in weathernext.AREAS
+    model = openmeteo.AREA_MODEL.get(area, openmeteo.MODEL)
+    cycle = weathernext.CYCLE if wn3 else pd.Timedelta(hours=openmeteo.CYCLE[model])
     latest = (now - latency(area)).floor(cycle)
     first = latest - CATCH_UP
     if not runs.empty:
         first = max(first, runs.index.get_level_values("run").max() + cycle)
+    todo = pd.date_range(first.ceil(cycle), latest, freq=cycle)
+    if wn3:  # ~20 s per BigQuery query: a catch-up of days runs them a few at a time
+        with ThreadPoolExecutor(weathernext.WORKERS) as pool:
+            got = dict(
+                zip(todo, pool.map(lambda r: weathernext.fetch_run(r, area), todo), strict=True)
+            )
     new = []
-    for run in pd.date_range(first.ceil(cycle), latest, freq=cycle):
+    for run in todo:
         try:
-            df = openmeteo.fetch_run(run, area, minutely=True)[VARS]
+            df = got[run] if wn3 else openmeteo.fetch_run(run, area, minutely=True)
         except requests.HTTPError as e:
             if e.response is None or e.response.status_code != 400:
                 raise
+            df = None
+        if df is None:
             print(f"fresh weather {area}: run {run:%Y-%m-%d %H}Z not archived yet")  # no values
             continue
+        df = df[VARS]
         df.index = pd.MultiIndex.from_product([[run], df.index], names=["run", "time"])
         new.append(df.astype("float32"))
     if not new:

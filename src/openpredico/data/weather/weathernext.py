@@ -37,6 +37,7 @@ MAX_BILLED = 10**9  # bytes per query; a run bills ~20 MB, more means the filter
 # Our area -> its openmeteo.POINTS / WEIGHTS (the nearest 0.1 deg cell per point).
 AREAS = {"be_wn3": "be", "land_wn3": "land", "offshore_wn3": "offshore"}
 LATENCY = pd.Timedelta("7h45min")
+CYCLE = pd.Timedelta(hours=3)  # live run archive (fresh weather): one run in three, ~20 MB each
 WORKERS = 8  # queries in flight
 # Run per area: 00 UTC of D-1 minus the shift (openmeteo.run_time). Belgium (origin 09:00
 # Brussels, 07:00 UTC in summer): 23 UTC of D-2, out ~06:45 UTC, covers through 23 UTC of D, all
@@ -92,6 +93,19 @@ def fetch(start, end, areas=None, client=None) -> dict[str, pd.DataFrame]:
         for area, frames in parts.items()
         if frames
     }
+
+
+def fetch_run(run: pd.Timestamp, area: str) -> pd.DataFrame | None:
+    """One run of `area` on the 15-min grid of the run archive (data/weather/runs.py): an hour's
+    radiation mean on its four quarters, labelled at their end, as the OneDrive backfill; None if
+    the run isn't in BigQuery yet.
+    ponytail: cloud cover and temperature (instantaneous) take the same label, an hour late."""
+    df = _run(_client(), run, [area]).get(area)
+    if df is None or df.empty:
+        return None
+    df.index = df.index + pd.Timedelta(hours=1)  # hour start -> hour end
+    grid = pd.date_range(df.index.min() - 3 * openmeteo.STEP, df.index.max(), freq=openmeteo.STEP)
+    return df.reindex(grid, method="bfill", limit=3)
 
 
 def _run(client, run: pd.Timestamp, areas: list[str]) -> dict[str, pd.DataFrame]:

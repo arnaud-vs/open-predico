@@ -50,11 +50,13 @@ POINTS = {  # area -> [(lat, lon)]
         (49.95, 5.50),  # Luxembourg
     ],
 }
-POINTS["be_d2"] = POINTS["be_knmi"] = POINTS["be_aifs"] = POINTS["be"]  # other models (AREA_MODEL)
+POINTS["be_d2"] = POINTS["be_knmi"] = POINTS["be_aifs"] = POINTS["be_arome"] = POINTS[
+    "be"
+]  # AREA_MODEL
 # Weighted means (else plain): Elia's monitored PV capacity per province, MW, on 2026-10-25.
 # ponytail: fixed weights; capacity grows a few % a year, mostly in Flanders.
 WEIGHTS = {"be": [2029, 1565, 2040, 1912, 1168, 331, 358, 1058, 445, 854, 368]}
-WEIGHTS["be_d2"] = WEIGHTS["be_knmi"] = WEIGHTS["be_aifs"] = WEIGHTS["be"]
+WEIGHTS["be_d2"] = WEIGHTS["be_knmi"] = WEIGHTS["be_aifs"] = WEIGHTS["be_arome"] = WEIGHTS["be"]
 # Areas fetched in their own request, with their run's shift back from 00 UTC of D-1. ECMWF runs
 # land ~6h40 after init (06 UTC run: 12:40 UTC on 2026-11-14), so the 00 UTC run is out ~06:40
 # UTC, before Belgium's 09:00 origin (07:00 UTC in summer); the 06 UTC run never is.
@@ -64,26 +66,33 @@ WEIGHTS["be_d2"] = WEIGHTS["be_knmi"] = WEIGHTS["be_aifs"] = WEIGHTS["be"]
 # KNMI HARMONIE-AROME (2 km, Benelux, 60 h; hourly runs, archived every 3 h since ~2026-04-05)
 # lands ~2h36 after init: 03 UTC run of D-1 (~05:40 UTC). ECMWF AIFS (AI model, 0.25 deg;
 # archived since 2026-04-02) lands ~5h38 after init: 00 UTC run of D-1 (~05:40 UTC).
+# Météo-France AROME (2.5 km, 51 h, every 3 h; archived since 2026-04-02): 00 UTC run of D-1.
 RUN_SHIFT = {
     "be": pd.Timedelta(0),
     "be_d2": pd.Timedelta(hours=-3),
     "be_knmi": pd.Timedelta(hours=-3),
     "be_aifs": pd.Timedelta(0),
+    "be_arome": pd.Timedelta(0),
 }
 AREA_MODEL = {  # else MODEL
     "be_d2": "icon_d2",
     "be_knmi": "knmi_harmonie_arome_netherlands",
     "be_aifs": "ecmwf_aifs025_single",
+    "be_arome": "meteofrance_arome_france",
 }
 # Per model: hours between the runs the Single Runs API archives, and how long after init a run
 # is there (the figures above; IFS's own 00 UTC run landed ~06:40 UTC). Shown on the dashboard.
 CYCLE = {"ecmwf_ifs": 6, "ecmwf_aifs025_single": 6, "icon_d2": 3}
 CYCLE["knmi_harmonie_arome_netherlands"] = 3  # hourly runs, archived every 3 h
+CYCLE["meteofrance_arome_france"] = 3
 LATENCY = {
     "ecmwf_ifs": pd.Timedelta("6h40min"),
     "ecmwf_aifs025_single": pd.Timedelta("5h38min"),
     "icon_d2": pd.Timedelta("1h55min"),
     "knmi_harmonie_arome_netherlands": pd.Timedelta("2h36min"),
+    # ponytail: AROME's landing time is only bracketed (09 UTC run there at 15:14 UTC on
+    # 2026-12-27, 12 UTC not yet): 3h15-6h15; 5 h assumed
+    "meteofrance_arome_france": pd.Timedelta("5h"),
 }
 VARIABLES = [
     "wind_speed_100m",

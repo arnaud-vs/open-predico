@@ -1,12 +1,13 @@
 """Weather run archive and which run a forecast may read at a given moment.
 
-Every archived run (15-min, capacity-weighted mean per area) sits at
-`weather-private/archive/runs/<area>.parquet`, index (run, time): the Open-Meteo areas kept up to
-date by live (live/submission/fresh_weather.py), WN3 `be_wn3` and AROME `be_arome` copied from
-the OneDrive backfill (2026-12-25, backtest only). `freshest`: at each step t of the context, the
-latest run out an hour before t; from `now` on, the latest run out now; a run counts as out
-`latency` (usual landing time + MARGIN) after its init. `overlay` applies it to a feature frame,
-the same way live and in the intraday backtest (evaluation/experiment.py `intraday_run`).
+Every archived run (15-min, capacity-weighted mean per area) sits at `weather-
+private/archive/runs/<area>.parquet`, index (run, time): the Open-Meteo areas kept up to date by
+live (live/submission/fresh_weather.py), WN3 `be_wn3` and AROME `be_arome` seeded from the
+OneDrive backfill (2026-12-25) and kept up to date by live since 2026-12-27. `freshest`: at each
+step t of the context, the latest run out an hour before t; from `now` on, the latest run out
+now; a run counts as out `latency` (usual landing time + MARGIN) after its init. `overlay`
+applies it to a feature frame, the same way live and in the intraday backtest
+(evaluation/experiment.py `intraday_run`).
 """
 
 import pandas as pd
@@ -14,7 +15,7 @@ import pandas as pd
 from openpredico.data.groups import load_groups
 from openpredico.data.weather import openmeteo, weathernext
 
-AREAS = ["be", "be_aifs", "be_d2", "be_knmi"]  # Open-Meteo areas freshened (live and backtest)
+AREAS = ["be", "be_aifs", "be_d2", "be_knmi", "be_arome", "be_wn3"]  # freshened, live and backtest
 MARGIN = pd.Timedelta("30min")  # safety margin after a run's usual landing time
 CONTEXT_LAG = pd.Timedelta("1h")  # a context step t reads the latest run out at t - 1 h
 ARCHIVE = "archive/runs/{}.parquet"
@@ -71,7 +72,7 @@ def d1(runs: pd.DataFrame, area: str, times: pd.DatetimeIndex, now, tz: str) -> 
 
 def overlay(df: pd.DataFrame, runs: dict[str, pd.DataFrame], now, tz: str = "") -> pd.DataFrame:
     """`df` with its columns of the archived areas in `runs` replaced: AREAS by `freshest`, the
-    others (WN3) not. Where that leaves a gap: live (no `tz`), `df`'s own D-1 values; backtest
+    others not. Where that leaves a gap: live (no `tz`), `df`'s own D-1 values; backtest
     (`tz`), the D-1 run from the archive (`d1`), since the benchmark's may not be out at `now`."""
     df = df.copy()
     for area, cols in sources(df.columns).items():

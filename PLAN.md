@@ -45,8 +45,8 @@ model matches; `members` lists the averaged models.
   minus a revision window (ESIOS 7 d, Elia 7, ENTSO-E 35, Open-Meteo 0); only a missing file
   reseeds, so an HF outage never overwrites it.
 - **Weather runs**: `weather-private/archive/runs/<area>.parquet`, every Open-Meteo run for the
-  Belgian areas (live keeps it up to date), WN3 and AROME copied from the OneDrive backfill
-  (backtest only). A run counts as out at its usual latency + 30 min.
+  Belgian areas, AROME and WN3 (seeded from the OneDrive backfill; live keeps all up to date
+  since 2026-12-27, WN3 every 3 h). A run counts as out at its usual latency + 30 min.
 - **Data quality, Spain:** ~1.5% of quarter-hours missing in 10250/2197: volume 0, price NaN
   (bid mid-price fill from `entsoe_bids` built, not applied). Some ESIOS forecasts are
   overwritten after publication (approximate history; live stores exact inputs). 10249 suspect.
@@ -116,6 +116,9 @@ model matches; `members` lists the averaged models.
 - **Predico:** continuous submission (one forecast covers D+1..D+10; Predico slices at each gate).
   Production since 2026-11-13; playground first for new resources. Only the maintainer holds
   credentials; one team, one account.
+- **Belgian weather live** (2026-12-27, maintainer's call on the intraday study, no D+1
+  ablation): IFS, ICON-D2, KNMI, AIFS, AROME (group `weather_be_arome`, benchmark v7 from
+  2026-04-01) and WN3, each overwritten by its freshest run (`fresh_weather`).
 - **WN3 live** (Belgium D+1, since 2026-11-22): keyless Workload Identity Federation from Modal
   (docs/weathernext-live.md); BigQuery cost rules in `data/weather/weathernext.py`.
 - **Wind pair** (50Hertz wind): separate research workflow, `src/openpredico/wind_pair/README.md`.
@@ -143,7 +146,7 @@ rule (AGENTS.md > Workflows).
 2. Check the dashboard (backtest products per target, intraday).
 3. Elia D+N (paid from January 2026 challenges): Predico's rules, D+10 inside the 240 h cut at the
    23:15 run, weather runs to 360 h (WN3 00/12 UTC), a `dayahead`-like wrapper per lead day.
-4. Belgium: AROME as a live group; fresh WN3 if its cost allows; Elia most-recent forecast as an
-   intraday covariate once enough vintages exist; intraday model configs in the new backtest.
+4. Belgium: D+1 backtest with AROME (benchmark v7 starts 2026-04-01); Elia most-recent forecast
+   as an intraday covariate once enough vintages exist; intraday model configs in the new backtest.
 5. Spain: apply the bid mid-price fill; ablate 10249. Germany: other TSFMs, ensembles.
 6. Predico: their rule for quarter-hours without truth; score endpoint returning 0 metrics.

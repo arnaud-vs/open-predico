@@ -155,6 +155,13 @@ diffuse_radiation_be_aifs = { source = "openmeteo:be_aifs.diffuse_radiation", av
 cloud_cover_be_aifs = { source = "openmeteo:be_aifs.cloud_cover", availability = "future" }
 temperature_2m_be_aifs = { source = "openmeteo:be_aifs.temperature_2m", availability = "future" }
 
+[weather_be_arome]  # Open-Meteo Météo-France AROME (2.5 km), 00 UTC run of D-1, same points and weights
+ghi_be_arome = { source = "openmeteo:be_arome.shortwave_radiation", availability = "future" }
+direct_radiation_be_arome = { source = "openmeteo:be_arome.direct_radiation", availability = "future" }
+diffuse_radiation_be_arome = { source = "openmeteo:be_arome.diffuse_radiation", availability = "future" }
+cloud_cover_be_arome = { source = "openmeteo:be_arome.cloud_cover", availability = "future" }
+temperature_2m_be_arome = { source = "openmeteo:be_arome.temperature_2m", availability = "future" }
+
 # Google DeepMind WeatherNext 3 (BigQuery, data/weather/weathernext.py), ensemble mean, 23 UTC run of
 # D-2, nearest 0.1 deg cell per point, same weights. Licensed: private HF dataset only.
 [weather_be_wn3]
