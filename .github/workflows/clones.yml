@@ -6,6 +6,9 @@ on:
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
+  push:  # also when the poller changes
+    branches: [main]
+    paths: [".github/workflows/clones.yml", "analysis/clones/**"]
 
 permissions:
   contents: read
