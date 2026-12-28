@@ -214,6 +214,7 @@ RUNS = {"ecmwf_ifs": "ECMWF IFS"} | {
     "icon_d2": "ICON-D2",
     "knmi_harmonie_arome_netherlands": "KNMI HARMONIE-AROME",
     "ecmwf_aifs025_single": "ECMWF AIFS",
+    "meteofrance_arome_france": "Météo-France AROME",
 }
 
 
@@ -225,7 +226,8 @@ def run_hour(area: str) -> int:
 
 def run_label(area: str) -> str:
     """e.g. "ECMWF IFS 00 UTC": the model and run hour an Open-Meteo area reads."""
-    return f"{RUNS[openmeteo.AREA_MODEL.get(area, openmeteo.MODEL)]} {run_hour(area):02d} UTC"
+    m = openmeteo.AREA_MODEL.get(area, openmeteo.MODEL)
+    return f"{RUNS.get(m, m)} {run_hour(area):02d} UTC"
 
 
 def weather_areas(shorts: dict) -> set[str]:
@@ -318,7 +320,7 @@ def weather(out: Path, now: pd.Timestamp) -> None:
             models.setdefault(
                 model,
                 {
-                    "name": RUNS[model],
+                    "name": RUNS.get(model, model),
                     "cycle": openmeteo.CYCLE[model] * 3600,
                     "latency": int(openmeteo.LATENCY[model].total_seconds()),
                     "used": secs(used),
