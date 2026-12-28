@@ -67,10 +67,15 @@ def extend(frames: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
 
 
 def features(
-    frames: dict[str, pd.DataFrame], target: str, drop: str = "", derive: dict | None = None
+    frames: dict[str, pd.DataFrame],
+    target: str,
+    drop: str = "",
+    derive: dict | None = None,
+    groups_used: list[str] | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
     """History frame (target first, then past columns, then future ones) and the future columns.
 
+    `groups_used`: these groups instead of the target's (targets.toml `groups`).
     `drop`: comma-separated columns to leave out, or "all" for the target alone.
     `derive`: {new column: "<op>:<col>,<col>,..."}, op `mean` or `std` across the columns per
     quarter-hour (NaN skipped; std needs two). Future if all its columns are.
@@ -78,7 +83,7 @@ def features(
     groups = load_groups()
     t = load_targets()[target]
     y = t["column"]
-    df = pd.concat([frames[g] for g in t["groups"] if g in frames], axis=1)
+    df = pd.concat([frames[g] for g in groups_used or t["groups"] if g in frames], axis=1)
     if drop == "all":
         return df[[y]].astype(float), []
     df = df.drop(columns=[c for c in drop.split(",") if c])
@@ -105,10 +110,11 @@ def features(
     return df[[y, *past, *future]].astype(float), future
 
 
-def tso_forecast(t: dict, frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """The TSO's forecast of target `t` as q10/q50/q90, from the columns its `tso` table names
-    (`a+b` sums columns; a point forecast without q10/q90 repeats q50 there)."""
-    cols = {c for v in t["tso"].values() for c in v.split("+")}
+def tso_forecast(t: dict, frames: dict[str, pd.DataFrame], key: str = "tso") -> pd.DataFrame:
+    """The TSO's forecast of target `t` as q10/q50/q90, from the columns its `key` table names
+    (`tso`, or `tso_dn` for D+N; `a+b` sums columns; a point forecast without q10/q90 repeats
+    q50 there)."""
+    cols = {c for v in t[key].values() for c in v.split("+")}
     df = pd.concat([f[[c for c in f if c in cols]] for f in frames.values()], axis=1)
-    q = {k: df[v.split("+")].sum(axis=1, min_count=len(v.split("+"))) for k, v in t["tso"].items()}
+    q = {k: df[v.split("+")].sum(axis=1, min_count=len(v.split("+"))) for k, v in t[key].items()}
     return pd.DataFrame({k: q.get(k, q["q50"]) for k in ("q10", "q50", "q90")})

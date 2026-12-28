@@ -32,3 +32,17 @@ def test_overlay_backtest_falls_back_to_the_older_d1_run_before_it_is_out():
     for now, want in (("2026-07-03 06:00", 1.0), ("2026-07-03 08:00", 2.0)):  # out ~07:15
         got = overlay(df, runs, pd.Timestamp(now, tz="UTC"), "Europe/Brussels").ghi_be_wn3
         assert (got == want).all()
+
+
+def test_overlay_dn_long_runs_never_fall_back_to_the_d1_run():
+    from openpredico.data.weather.runs import overlay
+
+    t = pd.date_range("2026-07-10 00:00", periods=4, freq="15min", tz="UTC")  # D+N steps
+    inits = pd.DatetimeIndex(["2026-07-02 00:00", "2026-07-09 00:00"], tz="UTC")
+    idx = pd.MultiIndex.from_product([inits, t], names=["run", "time"])
+    runs = {"be_dn_gem": pd.DataFrame({"shortwave_radiation": [1.0] * 4 + [2.0] * 4}, index=idx)}
+    runs["be_dn_gem"] = runs["be_dn_gem"].drop(index=inits[0], level="run")  # only the D-1 run
+    df = pd.DataFrame({"ghi_be_dn_gem": float("nan")}, index=t)
+    now = pd.Timestamp("2026-07-01 08:00", tz="UTC")  # origin: no run out reaches these steps
+    got = overlay(df, runs, now, "Europe/Brussels").ghi_be_dn_gem
+    assert got.isna().all()  # the D-1 run (Jul 9) would be a lookahead

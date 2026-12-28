@@ -13,10 +13,18 @@ import requests
 
 BASE_URL = "https://opendata.elia.be/api/explore/v2.1/catalog/datasets"
 TOTAL = "region = 'Belgium' and gridconnectiontype = 'Total'"
+# Elia replaced its week-ahead forecast by a D+10 one on 2026-10-26: one key for both.
+# ponytail: history keeps one vintage per time (lead not documented), so it is a reference for
+# D+N, not a per-horizon benchmark.
+DPLUS10 = {
+    "weekaheadforecast": "dayplustenforecast",
+    "weekaheadconfidence10": "dayplustenforecastconfidence10",
+    "weekaheadconfidence90": "dayplustenforecastconfidence90",
+}
 # (dataset, row filter, field renames), highest priority first
 DATASETS = [
-    ("ods209", TOTAL, {"measured": "measured_upscaled"}),
-    ("ods210", TOTAL, {}),
+    ("ods209", TOTAL, {"measured": "measured_upscaled"} | DPLUS10),
+    ("ods210", TOTAL, DPLUS10),
     ("ods032", "region = 'Belgium'", {}),
 ]
 SWITCH = pd.Timestamp("2026-10-25 23:00", tz="UTC")  # ods032 ends, ods209/ods210 begin

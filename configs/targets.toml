@@ -118,3 +118,5 @@ test_period = ["2025-11-01", "2026-10-31"]  # after 2026-10-25 (weather v4 end):
 intraday_test_period = ["2026-04-09", "2026-12-24"]
 # Elia's forecast (Predico's owner benchmark), scored as config elia_dayahead11h
 tso = { q10 = "tso_q10_be", q50 = "tso_q50_be", q90 = "tso_q90_be" }
+# D+N reference (`--product dn`, model "tso"): Elia's week-ahead then D+10 forecast, one vintage
+tso_dn = { q10 = "tso_dn_q10_be", q50 = "tso_dn_q50_be", q90 = "tso_dn_q90_be" }

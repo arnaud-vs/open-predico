@@ -105,10 +105,11 @@ def _column(c: dict, raw: dict, grid: pd.DatetimeIndex, start, end, tz: str) -> 
             a
             for a in openmeteo.POINTS
             if (openmeteo.RUN_SHIFT.get(a), openmeteo.AREA_MODEL.get(a)) == run
+            and (a == area or a not in openmeteo.DN_AREAS)  # D+N areas: their own request
         ]
-        return _once(raw, f"{prefix}{run}", lambda: openmeteo.fetch(start, end, areas))[area][
-            variable
-        ]
+        return _once(raw, f"{prefix}{run}{areas}", lambda: openmeteo.fetch(start, end, areas))[
+            area
+        ][variable]
     if prefix == "weathernext":  # every area at once: one query per run
         area, variable = key.split(".")
         return _once(raw, prefix, lambda: weathernext.fetch(start, end))[area][variable]

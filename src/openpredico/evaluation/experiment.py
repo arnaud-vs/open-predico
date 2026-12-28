@@ -2,9 +2,11 @@
 on the published features.
 
 One table = one experiment; a list on `model`, `context`, `product`, `origin` or `every`, or a
-table of labelled values on `drop`/`members`/`derive`, runs every combination (`expand`), each a
-config named by the `name` template. Every column of the target's `groups` (targets.toml) is
-used minus `drop`, plus `derive` (`benchmark.features`): `availability` in groups.toml splits
+table of labelled values on `drop`/`members`/`derive`/`groups`, runs every combination
+(`expand`), each a config named by the `name` template. Every column of the target's `groups`
+(targets.toml; an experiment's `groups` replaces the list) is used minus `drop`, plus `derive`
+(`benchmark.features`). Products: `dayahead` (D+1), `intraday`, `dn` (D+2..D+11 from one origin
+a day, weather from the long-run archive as out at the origin). `availability` in groups.toml splits
 known-future from past columns, the target is the first column, the other columns past
 covariates. Predictions (with the truth as `obs`) go to
 `<out>/<product>/<config>/<target>.parquet` with the resolved settings in `config.toml`
@@ -27,9 +29,10 @@ import pandas as pd
 
 from openpredico.config import CONFIGS, load_targets
 from openpredico.data.benchmark import CATEGORICAL, features, load, tso_forecast
+from openpredico.data.groups import load_groups
 from openpredico.data.hf import PRIVATE, download
 from openpredico.data.weather import runs as weather_runs
-from openpredico.evaluation.backtest import clip, dayahead, intraday
+from openpredico.evaluation.backtest import clip, dayahead, dn, intraday
 from openpredico.models.baselines import slot_climatology
 
 # Hugging Face org of the weights -> adapter module in models/tsfm/.
@@ -53,9 +56,9 @@ MODELS = {
 }
 EXPERIMENTS = CONFIGS / "experiments.toml"
 KEYS = {"name", "model", "members", "context", "product", "origin", "every", "drop", "derive"}
-KEYS.add("targets")
+KEYS |= {"targets", "groups", "period"}
 SWEEP = {"model", "context", "product", "origin", "every"}  # a list runs each value
-LABELLED = {"drop", "members", "derive"}  # a table {label: value} runs each, `{drop}` = label
+LABELLED = {"drop", "members", "derive", "groups"}  # a table {label: value} runs each
 INTRADAY_LEAD = pd.Timedelta("45min")
 
 
@@ -79,7 +82,36 @@ def intraday_run(predict, history, future, days, every, context_days, tz) -> pd.
     return preds[preds.index.tz_convert(tz).normalize().isin(days)]
 
 
-PRODUCTS = ("dayahead", "intraday")
+def dn_run(predict, history, future, sessions, origin, context_days, tz) -> pd.DataFrame:
+    """D+N backtest from each session day's origin: the weather columns from their run archive,
+    the run out at the origin for D+2..D+11 and the freshest run over the context, as
+    `intraday_run`; the long areas (weather_runs.LONG) never read the D-1 run."""
+    runs = {
+        a: download(PRIVATE, weather_runs.ARCHIVE.format(a)) for a in weather_runs.sources(future)
+    }
+    window = pd.Timedelta(days=context_days + 1)
+
+    def weather(f: pd.DataFrame, o: pd.Timestamp) -> pd.DataFrame:
+        tail = f.index >= o - window
+        return pd.concat([f[~tail], weather_runs.overlay(f[tail], runs, o, tz)])
+
+    return dn(predict, history, sessions, origin, future, weather)
+
+
+PRODUCTS = ("dayahead", "intraday", "dn")
+
+
+def long_group(group: str, tz: str) -> pd.DataFrame | None:
+    """A D+N weather group (its area in weather_runs.LONG) from the run archive, each day its
+    D-1 run like the benchmark groups (the dn backtest overlays the run out at the origin)."""
+    src = weather_runs.sources(load_groups()[group])
+    if len(src) != 1 or (area := next(iter(src))) not in weather_runs.LONG:
+        return None
+    runs = download(PRIVATE, weather_runs.ARCHIVE.format(area))
+    times = runs.index.get_level_values("time").unique().sort_values()
+    df = weather_runs.d1(runs, area, times, pd.Timestamp("2100-01-01", tz="UTC"), tz)
+    cols = src[area]
+    return df[list(cols.values())].set_axis(list(cols), axis=1).dropna(how="all")
 
 
 def run(
@@ -94,6 +126,8 @@ def run(
     targets: str = "",
     device: str = "cpu",
     derive: dict | None = None,
+    groups: list[str] | None = None,
+    period: list[str] | None = None,
 ) -> None:
     if product not in PRODUCTS:
         raise ValueError(f"product must be one of {PRODUCTS}")
@@ -105,18 +139,23 @@ def run(
     for target, t in load_targets().items():
         if targets and target not in targets.split(","):
             continue
-        if missing := set(t["groups"]) - frames.keys():
+        for g in set(groups or []) - frames.keys():
+            if long := long_group(g, t["timezone"]):
+                frames[g] = long
+        if missing := set(groups or t["groups"]) - frames.keys():
             print(f"{target}: skipped, groups not on HF: {sorted(missing)}")
             continue
-        history, future = features(frames, target, drop, derive)
+        history, future = features(frames, target, drop, derive, groups)
         tz = t["timezone"]
         if model == "tso":  # the TSO's own forecast as published (targets.toml `tso`), not a model
-            if "tso" not in t:
+            key = "tso_dn" if product == "dn" else "tso"
+            if key not in t:
                 continue
-            tso = tso_forecast(t, frames)
+            tso = tso_forecast(t, frames, key)
 
             def predict(past, future, days, tso=tso, tz=tz):
-                return tso[tso.index.tz_convert(tz).normalize().isin(days)]
+                day = tso.index.tz_convert(tz).normalize()
+                return tso[(day >= days.min()) & (day <= days.max())]
 
         elif model == "slot_climatology":
 
@@ -130,6 +169,9 @@ def run(
                 continue
             days = pd.date_range(*t["intraday_test_period"], tz=tz)
             preds = intraday_run(predict, history, future, days, every, context_days, tz)
+        elif product == "dn":  # `period`: session days (default: the target's test period)
+            days = pd.date_range(*(period or t["test_period"]), tz=tz)
+            preds = dn_run(predict, history, future, days, origin or t["origin"], context_days, tz)
         else:
             days = pd.date_range(*t["test_period"], tz=tz)
             preds = dayahead(predict, history, days, origin or t["origin"], future)
@@ -174,7 +216,8 @@ def launch(c: dict, out: Path, device: str = "cpu") -> None:
     else:
         run(c["name"], MODELS.get(c["model"], c["model"]), c["context"], out, c["product"],
             c.get("origin", ""), c.get("every", "3h"), ",".join(c["drop"]),
-            ",".join(c["targets"]), device, c.get("derive"))  # fmt: skip
+            ",".join(c["targets"]), device, c.get("derive"), c.get("groups"),
+            c.get("period"))  # fmt: skip
     where = out / c["product"] / c["name"]
     where.mkdir(parents=True, exist_ok=True)
     (where / "config.toml").write_text(as_toml(c))

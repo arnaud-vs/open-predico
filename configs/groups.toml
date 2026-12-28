@@ -162,6 +162,36 @@ diffuse_radiation_be_arome = { source = "openmeteo:be_arome.diffuse_radiation", 
 cloud_cover_be_arome = { source = "openmeteo:be_arome.cloud_cover", availability = "future" }
 temperature_2m_be_arome = { source = "openmeteo:be_arome.temperature_2m", availability = "future" }
 
+# D+N (product dn): long runs (00/12 UTC) read to D+11 from the run archive (data/weather/runs.py
+# LONG); the benchmark copy holds each day's D-1 run, the backtest overlays the run out at the origin.
+[weather_be_dn_ifs]  # Open-Meteo ECMWF IFS, same points and weights as weather_be
+ghi_be_dn_ifs = { source = "openmeteo:be_dn_ifs.shortwave_radiation", availability = "future" }
+direct_radiation_be_dn_ifs = { source = "openmeteo:be_dn_ifs.direct_radiation", availability = "future" }
+diffuse_radiation_be_dn_ifs = { source = "openmeteo:be_dn_ifs.diffuse_radiation", availability = "future" }
+cloud_cover_be_dn_ifs = { source = "openmeteo:be_dn_ifs.cloud_cover", availability = "future" }
+temperature_2m_be_dn_ifs = { source = "openmeteo:be_dn_ifs.temperature_2m", availability = "future" }
+
+[weather_be_dn_aifs]  # Open-Meteo ECMWF AIFS, same points and weights as weather_be
+ghi_be_dn_aifs = { source = "openmeteo:be_dn_aifs.shortwave_radiation", availability = "future" }
+direct_radiation_be_dn_aifs = { source = "openmeteo:be_dn_aifs.direct_radiation", availability = "future" }
+diffuse_radiation_be_dn_aifs = { source = "openmeteo:be_dn_aifs.diffuse_radiation", availability = "future" }
+cloud_cover_be_dn_aifs = { source = "openmeteo:be_dn_aifs.cloud_cover", availability = "future" }
+temperature_2m_be_dn_aifs = { source = "openmeteo:be_dn_aifs.temperature_2m", availability = "future" }
+
+[weather_be_dn_gfs]  # Open-Meteo NCEP GFS, same points and weights as weather_be
+ghi_be_dn_gfs = { source = "openmeteo:be_dn_gfs.shortwave_radiation", availability = "future" }
+direct_radiation_be_dn_gfs = { source = "openmeteo:be_dn_gfs.direct_radiation", availability = "future" }
+diffuse_radiation_be_dn_gfs = { source = "openmeteo:be_dn_gfs.diffuse_radiation", availability = "future" }
+cloud_cover_be_dn_gfs = { source = "openmeteo:be_dn_gfs.cloud_cover", availability = "future" }
+temperature_2m_be_dn_gfs = { source = "openmeteo:be_dn_gfs.temperature_2m", availability = "future" }
+
+[weather_be_dn_gem]  # Open-Meteo CMC GEM (10 days), same points and weights as weather_be
+ghi_be_dn_gem = { source = "openmeteo:be_dn_gem.shortwave_radiation", availability = "future" }
+direct_radiation_be_dn_gem = { source = "openmeteo:be_dn_gem.direct_radiation", availability = "future" }
+diffuse_radiation_be_dn_gem = { source = "openmeteo:be_dn_gem.diffuse_radiation", availability = "future" }
+cloud_cover_be_dn_gem = { source = "openmeteo:be_dn_gem.cloud_cover", availability = "future" }
+temperature_2m_be_dn_gem = { source = "openmeteo:be_dn_gem.temperature_2m", availability = "future" }
+
 # Google DeepMind WeatherNext 3 (BigQuery, data/weather/weathernext.py), ensemble mean, 23 UTC run of
 # D-2, nearest 0.1 deg cell per point, same weights. Licensed: private HF dataset only.
 [weather_be_wn3]
@@ -187,3 +217,8 @@ temperature_2m_wn3 = { source = "weathernext:land_wn3.temperature_2m", availabil
 tso_q10_be = { source = "elia:solar.dayahead11hconfidence10", availability = "past" }
 tso_q50_be = { source = "elia:solar.dayahead11hforecast", availability = "past" }
 tso_q90_be = { source = "elia:solar.dayahead11hconfidence90", availability = "past" }
+
+[tso_dn_be]  # Elia's week-ahead PV forecast (ods032), D+10 forecast from 2026-10-26 (ods209/210)
+tso_dn_q10_be = { source = "elia:solar.weekaheadconfidence10", availability = "past" }
+tso_dn_q50_be = { source = "elia:solar.weekaheadforecast", availability = "past" }
+tso_dn_q90_be = { source = "elia:solar.weekaheadconfidence90", availability = "past" }

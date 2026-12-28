@@ -51,10 +51,14 @@ POINTS = {  # area -> [(lat, lon)]
 POINTS["be_d2"] = POINTS["be_knmi"] = POINTS["be_aifs"] = POINTS["be_arome"] = POINTS[
     "be"
 ]  # AREA_MODEL
+DN_AREAS = ["be_dn_ifs", "be_dn_aifs", "be_dn_gfs", "be_dn_gem"]  # D+N: long runs (runs.LONG)
+for _a in DN_AREAS:
+    POINTS[_a] = POINTS["be"]
 # Weighted means (else plain): Elia's monitored PV capacity per province, MW, on 2026-10-25.
 # ponytail: fixed weights; capacity grows a few % a year, mostly in Flanders.
 WEIGHTS = {"be": [2029, 1565, 2040, 1912, 1168, 331, 358, 1058, 445, 854, 368]}
 WEIGHTS["be_d2"] = WEIGHTS["be_knmi"] = WEIGHTS["be_aifs"] = WEIGHTS["be_arome"] = WEIGHTS["be"]
+WEIGHTS |= {a: WEIGHTS["be"] for a in DN_AREAS}
 # Areas fetched in their own request, with their run's shift back from 00 UTC of D-1. ECMWF runs
 # land ~6h40 after init (06 UTC run: 12:40 UTC on 2026-11-14), so the 00 UTC run is out ~06:40
 # UTC, before Belgium's 09:00 origin (07:00 UTC in summer); the 06 UTC run never is.
@@ -71,18 +75,23 @@ RUN_SHIFT = {
     "be_knmi": pd.Timedelta(hours=-3),
     "be_aifs": pd.Timedelta(0),
     "be_arome": pd.Timedelta(0),
-}
+} | {a: pd.Timedelta(0) for a in DN_AREAS}
 AREA_MODEL = {  # else MODEL
     "be_d2": "icon_d2",
     "be_knmi": "knmi_harmonie_arome_netherlands",
     "be_aifs": "ecmwf_aifs025_single",
     "be_arome": "meteofrance_arome_france",
+    "be_dn_ifs": "ecmwf_ifs",
+    "be_dn_aifs": "ecmwf_aifs025_single",
+    "be_dn_gfs": "gfs_global",  # NCEP GFS, 16 days; archived since 2026-04-02
+    "be_dn_gem": "gem_global",  # CMC GEM, 10 days; archived since 2026-05-28 (patchy at first)
 }
 # Per model: hours between the runs the Single Runs API archives, and how long after init a run
 # is there (the figures above; IFS's own 00 UTC run landed ~06:40 UTC). Shown on the dashboard.
 CYCLE = {"ecmwf_ifs": 6, "ecmwf_aifs025_single": 6, "icon_d2": 3}
 CYCLE["knmi_harmonie_arome_netherlands"] = 3  # hourly runs, archived every 3 h
 CYCLE["meteofrance_arome_france"] = 3
+CYCLE["gfs_global"], CYCLE["gem_global"] = 6, 12
 LATENCY = {
     "ecmwf_ifs": pd.Timedelta("6h40min"),
     "ecmwf_aifs025_single": pd.Timedelta("5h38min"),
@@ -91,6 +100,10 @@ LATENCY = {
     # ponytail: AROME's landing time is only bracketed (09 UTC run there at 15:14 UTC on
     # 2026-12-27, 12 UTC not yet): 3h15-6h15; 5 h assumed
     "meteofrance_arome_france": pd.Timedelta("5h"),
+    # ponytail: GFS/GEM landing times not measured (18 UTC runs not there 4 h after init on
+    # 2026-12-28): 7 h assumed, late on purpose (an earlier run, never a lookahead)
+    "gfs_global": pd.Timedelta("7h"),
+    "gem_global": pd.Timedelta("7h"),
 }
 VARIABLES = [
     "wind_speed_100m",

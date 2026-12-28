@@ -1,7 +1,8 @@
 """Rolling-origin backtests: forecast from what was known at each origin.
 
-`backtest` is the loop; `dayahead` (D+1, one origin a day) and `intraday` (Predico's hourly
-challenges) only choose the origins and the scored window. A D+N product is one more wrapper.
+`backtest` is the loop; `dayahead` (D+1, one origin a day), `intraday` (Predico's hourly
+challenges) and `dn` (D+N: one origin a day, D+2..D+11) only choose the origins and the scored
+window.
 """
 
 from collections.abc import Callable, Sequence
@@ -107,6 +108,39 @@ def intraday(
         return o.ceil("h"), o.ceil("h") + pd.Timedelta(hours=24)
 
     return backtest(predict, history, origins, window, tz, future_cols, weather)
+
+
+DN_HORIZONS = range(2, 12)  # D+2..D+11: Predico's D+N league is D+2..D+10, D+11 is a buffer
+
+
+def dn(
+    predict: Callable[..., pd.DataFrame],
+    history: pd.DataFrame,
+    sessions: pd.DatetimeIndex,
+    origin: str,
+    future_cols: Sequence[str] = (),
+    weather: Callable[[pd.DataFrame, pd.Timestamp], pd.DataFrame] | None = None,
+) -> pd.DataFrame:
+    """D+N forecasts: from `origin` (local) on each session day S (local midnights), the local
+    days S+2..S+11, with a `horizon` column (2..11; a time appears once per session covering
+    it)."""
+    tz = str(sessions.tz)
+    origins = pd.DatetimeIndex(
+        [pd.Timestamp(f"{s.date()} {origin}", tz=tz) for s in sessions]
+    ).tz_convert("UTC")
+    first, last = DN_HORIZONS[0], DN_HORIZONS[-1] + 1
+
+    def window(o):
+        s = o.tz_convert(tz).normalize()
+        return (s + pd.DateOffset(days=first)).tz_convert("UTC"), (
+            s + pd.DateOffset(days=last)
+        ).tz_convert("UTC")
+
+    fc = backtest(predict, history, origins, window, tz, future_cols, weather)
+    session = fc["origin"].dt.tz_convert(tz).dt.normalize()
+    day = fc.index.tz_convert(tz).normalize()
+    horizon = [(d.date() - s.date()).days for d, s in zip(day, session, strict=True)]
+    return fc.assign(horizon=horizon).drop(columns="origin")
 
 
 def clip(fc: pd.DataFrame, target: dict) -> pd.DataFrame:
