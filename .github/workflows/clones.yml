@@ -1,0 +1,25 @@
+name: clones
+
+# Appends GitHub's daily clone counts (only 14 days kept by GitHub) to the private HF dataset
+# open-predico/repo-stats. CLONE_TOKEN: fine-grained, this repo, Administration read-only.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run python analysis/clones/poll.py --hf
+        env:
+          CLONE_TOKEN: ${{ secrets.CLONE_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}

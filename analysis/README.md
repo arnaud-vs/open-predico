@@ -6,7 +6,7 @@ config (models, TSO forecasts, ensembles) belongs in `src/openpredico/evaluation
 
 - `tso/`: TSO forecast accuracy over the years, Predico forecasters vs the TSO (`<target>`).
 - `ensemble/`: which combinations of backtested configs are worth an ensemble config.
-- `clones/`: `poll.py` appends GitHub's daily clone counts to `clones/clones.csv` (cron, gitignored).
+- `clones/`: `poll.py` appends GitHub's daily clone counts to `clones.csv` in the private HF dataset `repo-stats` (daily workflow `clones.yml`).
 - `be_intraday_benchmark.py`: our live intraday runs vs persistence baselines.
 
 Outputs go to `out/` (gitignored): some hold licensed (WN3) or other forecasters' data.
