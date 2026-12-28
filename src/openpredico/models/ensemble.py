@@ -11,8 +11,8 @@ Q = ["q10", "q50", "q90"]
 
 def mean(preds: list[pd.DataFrame]) -> pd.DataFrame:
     """Quantile mean over the rows every member has; other columns (`obs`) from the first.
-    Rows are matched on time, and on `origin` too where there is one (intraday)."""
-    key = ["origin"] if "origin" in preds[0] else []
+    Rows are matched on time, and on `origin` (intraday) or `horizon` (D+N) where there is one."""
+    key = [c for c in ("origin", "horizon") if c in preds[0]]
     frames = [p.set_index(key, append=True) if key else p for p in preds]
     common = frames[0].index
     for f in frames[1:]:

@@ -6,7 +6,7 @@ Reads each member's predictions (`<prediction dir>/<product>/<member>/<target>.p
 config. Intraday rows are matched on (origin, time).
 
     uv run python -m openpredico.evaluation.ensemble <config> <member> <member> [...] \
-        [--product intraday] [--out predictions] [--from <prediction dir>]
+        [--product intraday|dn] [--out predictions] [--from <prediction dir>]
 """
 
 import argparse
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("config")
     p.add_argument("members", nargs="+")
-    p.add_argument("--product", choices=("dayahead", "intraday"), default="dayahead")
+    p.add_argument("--product", choices=("dayahead", "intraday", "dn"), default="dayahead")
     p.add_argument("--out", type=Path, default=Path("predictions"))
     p.add_argument("--from", dest="local", type=Path)
     a = p.parse_args()

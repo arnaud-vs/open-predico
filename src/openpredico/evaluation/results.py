@@ -1,13 +1,15 @@
 """Score backtest prediction files into `results/<target>/<product>/<config>.csv`, a row a day.
 
-Products: `dayahead` (D+1) and `intraday` (a time appears once per challenge covering it, so a
-day's score pools every lead, Predico's way). Prediction files hold q10/q50/q90 and the truth
-`obs` on a UTC index, one per config and target, at
+Products: `dayahead` (D+1), `intraday` (a time appears once per challenge covering it, so a
+day's score pools every lead, Predico's way) and `dn` (a row per target day and `horizon`
+2..11; Predico's D+N league ranks D+2..D+10, so compare configs on the mean over those).
+Prediction files hold q10/q50/q90 and the truth `obs` on a UTC index, one per config and target,
+at
 `predictions/<product>/<config>/<target>.parquet` locally (`--from`) or in the
 `open-predico/benchmark` dataset (same layout). The config's resolved settings (`config.toml`,
 written by `evaluation.experiment`) are copied next to each CSV as `<config>.toml`.
 
-    uv run python -m openpredico.evaluation.results <config> [--product intraday] \
+    uv run python -m openpredico.evaluation.results <config> [--product intraday|dn] \
         [--from predictions]
 """
 
@@ -26,7 +28,12 @@ RESULTS = Path(__file__).resolve().parents[3] / "results"
 
 
 def score(preds: pd.DataFrame, tz: str) -> pd.DataFrame:
-    """Daily scores of one prediction file (days in `tz`); the `obs` column is the truth."""
+    """Daily scores of one prediction file (days in `tz`); the `obs` column is the truth. D+N
+    files (a `horizon` column): one score per day and horizon."""
+    if "horizon" in preds:
+        parts = [score(g.drop(columns="horizon"), tz) for _, g in preds.groupby("horizon")]
+        keys = sorted(preds.horizon.unique())
+        return pd.concat(parts, keys=keys, names=["horizon"]).swaplevel().sort_index()
     obs = preds.obs[~preds.index.duplicated()]  # intraday: one row per (origin, time)
     return daily_scores(preds[["q10", "q50", "q90"]], obs, tz)
 
@@ -74,7 +81,7 @@ def settings(config: str, product: str, local_dir: Path | None = None) -> str | 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("config")
-    p.add_argument("--product", choices=("dayahead", "intraday"), default="dayahead")
+    p.add_argument("--product", choices=("dayahead", "intraday", "dn"), default="dayahead")
     p.add_argument("--from", dest="local", type=Path, help="local prediction dir (else HF)")
     a = p.parse_args()
     toml = settings(a.config, a.product, a.local)
