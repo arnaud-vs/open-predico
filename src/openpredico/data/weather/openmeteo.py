@@ -12,14 +12,16 @@ commercial use) on the customer host; without it the free tier (non-commercial, 
 """
 
 import logging
-import os
 import time
 
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter, Retry
 
-API_KEY = os.environ.get("OPENMETEO_API_KEY") or None  # Single Runs needs Professional and up
+# ponytail: the key in the Modal secret gets HTTP 403 from customer-single-runs-api (2026-12-28,
+# Belgian ticks failed), so runs use the free host until the key covers Single Runs; then:
+# API_KEY = os.environ.get("OPENMETEO_API_KEY") or None
+API_KEY = None
 BASE_URL = f"https://{'customer-' if API_KEY else ''}single-runs-api.open-meteo.com/v1/forecast"
 logging.getLogger("urllib3").setLevel(logging.ERROR)  # retry warnings print the URL (key)
 MODEL = "ecmwf_ifs"
