@@ -76,7 +76,8 @@ you changed. Never deploy `wind_pair/modal_app.py` without asking.
   per 2 s. Open-Meteo free tier: 5000 calls/h. BigQuery (WN3): dry-run estimate before a query.
 - **Secrets and privacy.** Never print secrets, forecast values or token-bearing URLs. Live
   forecasts stay private until the gate closes. WN3 values and other forecasters' platform data
-  are never published (private HF datasets, `analysis/out/`). Never commit data, forecasts or
+  are never published (private HF datasets, `analysis/out/`), except anonymous aggregates of
+  Predico's leaderboard (Median forecast, Best forecaster, participants, standing). Never commit data, forecasts or
   PDFs; data lives on HF (`open-predico`). Exception: the reviewed public seed in `assets/wind-pair/`.
 - **UTC everywhere**; local time only for calendar features and day boundaries (DST days: 92/100
   quarter-hours).

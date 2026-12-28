@@ -15,8 +15,10 @@ yet in `runs.parquet`, are downloaded from `live-private`. `--full` rebuilds eve
                                 before the HF record); obs; b10/b50/b90
                                 (slot climatology from the same run's inputs, the baseline);
                                 t10/t50/t90: the TSO's own forecast (targets.toml `tso`)
-    scores/<target>.parquet     Predico's official scores of our submissions per day, variable
-                                and metric, with our rank and the number of participants
+    scores/<target>.parquet     Predico's official daily scores per horizon (1 = D+1, 0 =
+                                intraday) and track (rmse, winkler): value, rank, participants,
+                                median (median-ranked forecaster), best (best monthly average
+                                forecaster, that day), standing/standing_of (month to date)
     runs.parquet                one row per run and target: model and input features
 
 Usage: python -m openpredico.live.publish.publish [--full]
@@ -38,6 +40,7 @@ from openpredico.models.baselines import slot_climatology
 
 # ponytail: ENTSO-E revises truth for up to 35 days (PLAN.md); a week catches most of it
 WINDOW_DAYS = 7
+SCORES_FROM = "2026-11"  # first production month
 
 
 def gate_closes(index: pd.DatetimeIndex, tz: str, gate: str) -> pd.DatetimeIndex:
@@ -212,12 +215,14 @@ def main(full: bool = False) -> None:
         if prev is not None:  # days before the window stay as published
             out = pd.concat([prev[prev.index < start], out]).sort_index()
         hf.upload(out, "live", f"forecasts/{name}.parquet", f"Publish {name} {now:%Y-%m-%d}")
-        # Our own official scores and rank only; never other forecasters' results.
-        scores = client.scores(challenges)
-        old = None if prev is None else _published(f"scores/{name}.parquet")
-        if old is not None:
-            scores = pd.concat([old[old.day < since], scores], ignore_index=True)
-        hf.upload(scores, "live", f"scores/{name}.parquet", f"Scores {name}")
+        # Official scores, refetched whole (Predico recalculates open months); other
+        # forecasters only as anonymous aggregates (Predico.official)
+        months = list(pd.period_range(SCORES_FROM, now.tz_localize(None), freq="M"))
+        scores = client.official(
+            t["predico_resource"], months, (0, 1) if t.get("intraday") else (1,)
+        )
+        if not scores.empty:
+            hf.upload(scores, "live", f"scores/{name}.parquet", f"Scores {name}")
         days = out.index.tz_convert(tz).normalize()
         print(f"{name}: {days.nunique()} days, {days[out.s50.notna()].nunique()} registered")
         if t.get("intraday"):

@@ -109,7 +109,8 @@ model matches; `members` lists the averaged models.
   save forecast and exact inputs to `live-private`. Night runs read D+1 from the previous run
   where the D-1 run isn't out (`archive.older_run`).
 - **publish:** after the gate, copy closed days to public `live` with actuals and Predico's scores
-  (ours only), recompute until the month freezes, rebuild the dashboard; fails if today's
+  (own score and rank, plus the anonymous Median forecast, Best forecaster and month standing from
+  the leaderboard endpoints since Predico v0.7.28), recompute until the month freezes, rebuild the dashboard; fails if today's
   submission is missing.
 - **Monitoring:** Modal failure alerts, publish's check, Telegram digest (last closed day vs TSO,
   missing runs, dropped inputs). Predico API retries on 502-504 and connection resets.
