@@ -7,21 +7,19 @@ archived since March 2024; other models only since April 2026). Each local targe
 The 06 UTC run would be 6 h fresher but lands around 13:00 UTC, too close to the origin.
 
 Keys (`openmeteo:<area>.<variable>` in groups.toml): an area of POINTS and an hourly variable.
-One request per run covers every point and variable. No key needed; the free tier is
-non-commercial (DATA_SOURCES.md).
+One request per run covers every point and variable. With OPENMETEO_API_KEY (Professional plan,
+commercial use) on the customer host; without it the free tier (non-commercial, DATA_SOURCES.md).
 """
 
 import logging
+import os
 import time
 
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter, Retry
 
-# ponytail: the Standard plan key (OPENMETEO_API_KEY) doesn't cover the Single Runs API
-# (Professional and up: HTTP 403), so runs use the free tier (non-commercial) until upgraded.
-# Set API_KEY = os.environ.get("OPENMETEO_API_KEY") and the "customer-" host after an upgrade.
-API_KEY = None
+API_KEY = os.environ.get("OPENMETEO_API_KEY") or None  # Single Runs needs Professional and up
 BASE_URL = f"https://{'customer-' if API_KEY else ''}single-runs-api.open-meteo.com/v1/forecast"
 logging.getLogger("urllib3").setLevel(logging.ERROR)  # retry warnings print the URL (key)
 MODEL = "ecmwf_ifs"

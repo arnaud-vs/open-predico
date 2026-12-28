@@ -7,7 +7,7 @@ Every source used by open-predico, its license, and whether it may be used live.
 | [ESIOS](https://www.esios.ree.es/) (Red Eléctrica) | mFRR truth, market, forecasts, balancing, cross-border | to verify (REE legal notice) | to verify | to verify | planned | pending terms |
 | [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/) | mFRR balancing energy bids (12.3.B/C, File Library), group `mfrr_bids` | ENTSO-E Transparency Platform terms of use: reuse allowed with source attribution; to confirm 12.3.B/C is on ENTSO-E's free re-use list | to confirm | "Source: ENTSO-E Transparency Platform" | not yet | pending terms |
 | [ENTSO-E Transparency Platform](https://transparency.entsoe.eu/) REST API | 50Hertz truth and features (`data/tso/entsoe.py`): actual generation A75 (B16 solar, B18 wind offshore, B19 wind onshore), group `target_50hertz`; day-ahead wind/solar (A69) and load (A65) forecasts, group `entsoe_forecasts_50hertz` | ENTSO-E Transparency Platform terms of use: reuse allowed with source attribution | to confirm (A75/A69/A65 on ENTSO-E's free re-use list, to check) | "Source: ENTSO-E Transparency Platform" | German targets | pending terms |
-| [Open-Meteo](https://open-meteo.com/) Previous Runs API | 50Hertz and Belgian weather (`data/weather/openmeteo.py`): ECMWF IFS (and ICON-D2 for Belgium) single runs; groups `weather_50hertz`, `weather_be`, `weather_be_d2` | Data CC BY 4.0; the free API is non-commercial only | **licence required for production** (API subscription; the maintainer buys it before production) | "Weather data by Open-Meteo.com" | German targets (playground) | pending terms |
+| [Open-Meteo](https://open-meteo.com/) Previous Runs API | 50Hertz and Belgian weather (`data/weather/openmeteo.py`): ECMWF IFS (and ICON-D2 for Belgium) single runs; groups `weather_50hertz`, `weather_be`, `weather_be_d2` | Data CC BY 4.0; the free API is non-commercial only | yes: Professional plan, key `OPENMETEO_API_KEY` (customer host); without it the free tier, non-commercial | "Weather data by Open-Meteo.com" | German targets (playground) | pending terms |
 | [WeatherNext 3](https://deepmind.google/science/weathernext/) (Google DeepMind) via BigQuery | Belgian and 50Hertz weather for the backtest (`data/weather/weathernext.py`): ensemble means, groups `weather_be_wn3`, `weather_50hertz_wn3` | WeatherNext data licence of the BigQuery linked dataset (`open-predico.weathernext_3`): no redistribution | to verify | to verify | not yet: code ready, keyless Workload Identity Federation on Modal (docs/weathernext-live.md); off until commercial use is confirmed | **never public**: private HF `open-predico/weather-private` |
 | [Elia Open Data](https://opendata.elia.be/) | Belgian solar truth and Elia's forecast (`data/tso/elia.py`): ods032 `measured`, `dayahead11h*`, region Belgium; groups `target_elia`, `tso_forecast_be` | Elia Open Data Licence (to read: portal was down on 2026-11-13) | to verify | "Source: Elia" | not yet (backtest) | pending terms |
 
@@ -48,8 +48,8 @@ before (23 to 47 h ahead, published around 08:00 UTC, before the 14:00 origin). 
 the live run fetch the same run, so both see the same vintage (not the archive or reanalysis API,
 which is truth-like). ECMWF runs are archived since March 2024; other models only since April
 2026. Means over five land points (Brandenburg, Mecklenburg-Vorpommern, Saxony-Anhalt, Saxony,
-Thuringia) and two Baltic offshore points. One request per day for all points. Free tier:
-non-commercial; buy the API licence before production.
+Thuringia) and two Baltic offshore points. One request per day for all points. Live uses
+the Professional plan key (commercial); without the key the free tier (non-commercial).
 
 Belgium (`weather_be`): one point per province (11), weighted by Elia's monitored PV capacity per
 province on 2026-10-25 (Flanders ~72%). ECMWF runs land ~6h40 after init (06 UTC run: 12:40 UTC
