@@ -197,9 +197,9 @@ const swatch = name => { const st = configStyle(name); return `<svg width="22" h
 // Config names as readable parts: t0gamma_cov_ecmwfd2_knmi_ctx90 -> t0-gamma, covariates, 90 d,
 // IFS + ICON-D2 + KNMI. `wx` = the market's weather models (weather.json), what a plain `cov`
 // config reads. Unknown parts land in `notes` as they are.
-const MODEL_NAMES = [["slot_climatology", "Climatology"], ["t0gamma", "t0-gamma"], ["t0chronos2", "t0-gamma + Chronos-2"], ["chronos2chronos3", "Chronos-2 + Chronos-3"], ["chronos2", "Chronos-2"], ["chronos3", "Chronos-3"], ["timesfm3", "TimesFM 3"], ["timestral5m", "Timestral 5M"], ["timeh2o", "TimeH2O (H2O.ai)"], ["ciproto", "CI Proto (Continuous Intelligence)"], ["elia", "Elia (TSO)"], ["entsoe", "TSO (ENTSO-E)"]];
+const MODEL_NAMES = [["wind_pair_t0_timestral_six", "t0-gamma + Timestral (wind pair)"], ["slot_climatology", "Climatology"], ["t0gamma", "t0-gamma"], ["t0chronos2", "t0-gamma + Chronos-2"], ["chronos2chronos3", "Chronos-2 + Chronos-3"], ["chronos2", "Chronos-2"], ["chronos3", "Chronos-3"], ["timesfm3", "TimesFM 3"], ["timestral5m", "Timestral 5M"], ["timeh2o", "TimeH2O (H2O.ai)"], ["ciproto", "CI Proto (Continuous Intelligence)"], ["elia", "Elia (TSO)"], ["entsoe", "TSO (ENTSO-E)"]];
 const WX = { ecmwf: "IFS", icond2: "ICON-D2", knmi: "KNMI", aifs: "AIFS" };
-const wxShort = name => name.replace("ECMWF ", "").replace("KNMI HARMONIE-AROME", "KNMI");
+const wxShort = name => name.replace("ECMWF ", "").replace("KNMI HARMONIE-AROME", "KNMI").replace("Météo-France ", "");
 function parseConfig(name, wx = []) {
   const known = MODEL_NAMES.find(([p]) => name === p || name.startsWith(p + "_"));
   const parts = name.slice(known ? known[0].length : name.indexOf("_") + 1 || name.length).split("_").filter(Boolean);
@@ -211,7 +211,7 @@ function parseConfig(name, wx = []) {
     else if ((x = p.match(/^ctx(\d+)$/) ?? p.match(/^(\d+)d$/))) r.ctx = +x[1];
     else if (p === "ecmwfd2") (explicit ??= []).push("IFS", "ICON-D2");
     else if (WX[p]) (explicit ??= []).push(WX[p]);
-    // WeatherNext 3 (BigQuery, not in weather.json): `wn3` = the market's models + WN3
+    // WeatherNext 3 (weather.json lists it; callers drop it from wx): `wn3` = the market's models + WN3
     else if (p === "wn3") (explicit ??= wx.map(wxShort)).push("WN3");
     else if (p === "wn3only") explicit = ["WN3"];
     // the noX ablations predate KNMI and AIFS: IFS + ICON-D2 minus one
@@ -229,7 +229,7 @@ function parseConfig(name, wx = []) {
 }
 const cfgLabel = (name, wx) => {
   const p = parseConfig(name, wx);
-  return [p.model, p.cov == null ? "" : p.cov ? "cov" : "uni", p.ctx == null ? "" : `${p.ctx} d`, p.weather?.join(" + ") ?? "", ...p.notes].filter(Boolean).join(" · ");
+  return [p.model, p.cov == null ? "" : p.cov ? "cov" : "uni", p.ctx == null ? "" : `${p.ctx} d`, p.weather?.join(" + ") ?? "", ...p.notes].filter(Boolean).join(", ");
 };
 
 // --- Daily scores (same formulas as src/openpredico/evaluation/metrics.py) ------------------
@@ -249,14 +249,38 @@ function dailyScores(x, q10, q50, q90, obs) {
 }
 
 // --- Live --------------------------------------------------------------------------------
-// q*: our continuous forecast as it stood at the gate. s*: what Predico registered as our session
-// submission (the values it scores). b*: slot climatology from the same run's inputs.
+// q*: the continuous forecast as it stood at the gate. s*: the session submission Predico
+// registered (the values it scores). b*: slot climatology from the same run's inputs.
+// t*: the TSO's own forecast. official: Predico's daily scores (build.py, publish.py).
+const STATE = { sub: "submitted", cont: "not submitted", miss: "no forecast" };
+const covClass = c => (c == null ? "" : Math.abs(c - 0.8) <= 0.05 ? "good" : "warn");
+const facts = pairs => `<dl class="facts">${pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+// The live config as plain facts: foundation model(s), context, covariates.
+function modelFacts(config, wx) {
+  const p = parseConfig(config, wx);
+  return facts([["Foundation model", esc(p.model)], ["Context window", p.ctx == null ? "–" : `${p.ctx} days`], ["Covariates", p.cov == null ? "–" : p.cov ? "yes" : "no"], ...(p.weather?.length ? [["Weather models", esc(p.weather.join(", "))]] : [])]);
+}
+// Month calendar of target days: rows are weeks (Mon–Sun), two months side by side.
+function calendar(months, record, pgMark = true) {
+  const byKey = new Map(record.map(d => [d.key, d]));
+  return months.map(ym => {
+    const [y, mo] = ym.split("-").map(Number), first = new Date(Date.UTC(y, mo - 1, 1)), n = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const lead = (first.getUTCDay() + 6) % 7;
+    let cells = WEEKDAYS.map(w => `<span class="cal-h">${w.slice(0, 2)}</span>`).join("") + "<span></span>".repeat(lead);
+    for (let d = 1; d <= n; d++) {
+      const k = `${ym}-${pad(d)}`, r = byKey.get(k);
+      cells += r ? `<button class="day ${r.state}${r.pg && pgMark ? " pg" : ""}" data-k="${k}" title="${fmtDay(k)}: ${STATE[r.state]}${r.pg ? " (playground)" : ""}">${d}</button>` : `<span class="day none">${d}</span>`;
+    }
+    return `<div class="cal-m"><div class="cal-t">${MON[mo - 1]} ${y}</div><div class="cal-g">${cells}</div></div>`;
+  }).join("");
+}
+
 async function renderLive(root) {
-  const [live, meta] = await Promise.all([json("live.json"), json("meta.json")]);
-  const m = mk(), shorts = shortsOf(m, meta);
-  const head = `<div class="head"><div><h1>Live forecasts</h1><p class="lede">What we sent to Predico for ${esc(m.name)}, published only after each gate (${m.gateLocal}), next to the measured values from ${m.source}.</p></div>`;
+  const [live, meta, wxAll] = await Promise.all([json("live.json"), json("meta.json"), json("weather.json").catch(() => ({}))]);
+  const m = mk(), shorts = shortsOf(m, meta), wx = (wxAll[m.id]?.models ?? []).map(r => r.name).filter(n => n !== "WeatherNext 3");
+  const head = `<div class="head"><div><h1>Live forecasts</h1></div>`;
   if (!live.available || !shorts.some(s => live.targets[s])) {
-    root.innerHTML = `${head}</div><div class="card"><p class="empty">No live forecasts are published yet. The first ones appear here half an hour after the next gate.</p></div>`;
+    root.innerHTML = `${head}</div><div class="card"><p class="empty">No live forecasts are published yet. The first ones appear half an hour after the next gate.</p></div>`;
     return;
   }
   let target = shorts[0];
@@ -269,12 +293,11 @@ async function renderLive(root) {
     const n = T.q50.length, x = Array.from({ length: n }, (_, i) => T.start + i * STEP);
     const nul = () => new Array(n).fill(null);
     const [s10, s50, s90] = ["s10", "s50", "s90"].map(k => T[k] ?? nul());
-    // Scored = Predico's registered values where it has them, else our continuous forecast.
+    // Scored = Predico's registered values where it has them, else the continuous forecast.
     const pick = (s, q) => s.map((v, i) => v ?? q[i]);
     const e10 = pick(s10, T.q10), e50 = pick(s50, T.q50), e90 = pick(s90, T.q90);
     const model = dailyScores(x, e10, e50, e90, T.obs);
     const base = new Map(dailyScores(x, T.b10, T.b50, T.b90, T.obs).map(d => [d.key, d]));
-    // Day record: registered by Predico, model forecast only (not submitted), or none.
     const dayInfo = new Map();
     for (let i = 0; i < n; i++) {
       const key = madrid(x[i]).day;
@@ -286,50 +309,50 @@ async function renderLive(root) {
     }
     const record = [...dayInfo.values()];
     const counts = { sub: 0, cont: 0, miss: 0 };
-    for (const d of record) { d.state = d.rows === 0 ? "miss" : d.sub ? "sub" : "cont"; d.pg = T.env_days?.[d.key] === "playground"; }
-    const pgDays = record.filter(d => d.pg), PG = "* playground: qualifying runs on the Predico playground, never scored by Predico";
-    record.forEach(d => counts[d.state]++);
-    const STATE = { sub: "submitted", cont: "not submitted", miss: "no forecast" };
-    const envNote = live.demo
-      ? `<div class="banner"><b>Demo data.</b> No live forecasts are published yet, so this shows the last 21 backtest days of <span class="mono">${esc(T.model)}</span> in the live format.</div>`
-      : T.env === "playground"
-        ? `<div class="banner"><b>Qualifying on the Predico playground.</b> Production submissions open after five good days; scores below are playground runs.</div>`
-        : pgDays.length
-          ? `<div class="banner">Days marked <b>*</b> (shaded in the chart) were qualifying runs on the Predico playground, before production; Predico never scored them.</div>`
-          : "";
+    for (const d of record) { d.state = d.rows === 0 ? "miss" : d.sub ? "sub" : "cont"; d.pg = T.env_days?.[d.key] === "playground"; counts[d.state]++; }
+    const pgDays = record.filter(d => d.pg);
     const t50 = T.t50 ?? nul(), hasTso = t50.some(v => v != null);
+    const t10 = T.t10 ?? nul(), t90 = T.t90 ?? nul(), tsoBand = hasTso && t10.some((v, i) => v != null && v !== t90[i]);
+    const tso = hasTso ? new Map(dailyScores(x, t10, t50, t90, T.obs).map(d => [d.key, d])) : new Map();
+    // TSO scores for RMSE and MAE; Winkler and coverage only if it has a band (ENTSO-E's point
+    // forecast has q10 = q90, so its Winkler would only measure the missing band).
+    const withTso = { rmse: hasTso, mae: hasTso, winkler: tsoBand, coverage: tsoBand };
+    const off = (T.official ?? []).filter(r => (r.horizon ?? 1) === 1);
+    const months = [...new Set(record.map(d => d.key.slice(0, 7)))];
+    let calEnd = months.length - 1;
     const body = root.querySelector("#lv-body");
-    body.innerHTML = `${envNote}
+    body.innerHTML = `${live.demo ? `<div class="banner"><b>Demo data.</b> No live forecasts are published yet: the last 21 backtest days of <span class="mono">${esc(T.model)}</span> in the live format.</div>` : ""}
       <div class="card">
-        <div class="card-head"><div><h2>Forecast vs measured</h2><p class="sub">Dotted: our model's forecast as of the gate. Solid underneath: what Predico registered; days without it were not submitted. ${unit} · times in UTC</p></div>
+        <div class="card-head"><div><h2>Forecast vs measured</h2><p class="sub">Dotted: the model forecast at the gate. Solid: the submission registered by Predico; days without it were not submitted.</p></div>
         <div class="controls">${seg("lv-r", [["7", "7 days"], ["30", "30 days"], ["all", "All"]], "7")}</div></div>
         <div class="chart" id="lv-chart"></div>
-        <div class="foot"><div class="legend" id="lv-legend">
+        <div class="legend" id="lv-legend">
           <button data-s="6" aria-pressed="true"><span class="sw" style="border-color:var(--obs)"></span>Observed (${m.source})</button>
           <button data-s="3" aria-pressed="true"><span class="sw thick" style="border-color:var(--sub)"></span>Submitted forecast</button>
           <button data-s="4" aria-pressed="true"><span class="sw dot" style="border-color:var(--cont)"></span>Model forecast</button>
           <button data-s="1,2" aria-pressed="true"><span class="sw box"></span>Interval (q10–q90)</button>
-          <button data-s="5" aria-pressed="false"><span class="sw dash" style="border-color:var(--base)"></span>Climatology baseline</button>
-          ${hasTso ? `<button data-s="7" aria-pressed="true" title="The TSO's own day-ahead forecast, published after the gate"><span class="sw dash" style="border-color:var(--tso)"></span>${m.source} forecast (TSO)</button>` : ""}
-        </div><span class="hint">drag to zoom · double-click to reset · scores follow the view</span></div>
+          <button data-s="5" aria-pressed="false"><span class="sw dash" style="border-color:var(--base)"></span>Climatology</button>
+          ${hasTso ? `<button data-s="7" aria-pressed="true"><span class="sw dash" style="border-color:var(--tso)"></span>${m.source} forecast (TSO)</button>` : ""}
+        </div>
       </div>
-      <div class="card"><div class="card-head"><div><h2>Scores against climatology</h2><p class="sub" id="lv-span"></p></div></div>
+      <div class="card"><div class="card-head"><div><h2>Scores against benchmarks in current month</h2><p class="sub" id="lv-span"></p></div></div>
         <div class="tablewrap" id="lv-sum"></div>
-        <p class="sub">Climatology is the slot climatology of the last 28 days, built from the same run's inputs. Ratio = our score ÷ climatology on the days both have; below 1 beats it. Coverage target is 80%. Lower is better for every other metric.</p>
+        <p class="note">Climatology: the mean of the same quarter-hour over the last 28 days, from the same run's inputs. Ratio: the forecast's score divided by the ${hasTso ? "TSO's" : "climatology's"}, on the days both are scored; below 1 is better. Median forecast: each day, the score of the forecaster ranked in the middle on Predico, averaged over the month. Best forecaster: the forecaster with the lowest average score over the month, anonymous; their daily scores averaged. Coverage target: 80%.</p>
       </div>
-      <div class="card"><div class="card-head"><div><h2>Predico's official scores</h2><p class="sub">How Predico scored our submissions and where we ranked among all forecasters on that challenge. Only our own results are shown.</p></div></div>
+      <div class="card"><div class="card-head"><div><h2>Predico ranking</h2><p class="sub" id="lv-off-s"></p></div></div>
         <div id="lv-off"></div></div>
       <div class="grid2">
-        <div class="card"><div class="card-head"><div><h2>Submission record</h2><p class="sub">One square per target day (${m.city}). Click a day to show it in the chart.</p></div></div>
-          <div class="days" id="lv-days">${record.map(d => `<button class="day ${d.state}${d.pg ? " pg" : ""}" data-k="${d.key}" title="${fmtDay(d.key)}: ${STATE[d.state]}${d.pg ? " (playground)" : ""}">${+d.key.slice(8)}${d.pg ? "*" : ""}</button>`).join("")}</div>
-          <div class="legend"><span class="chip static"><b class="good">■</b> submitted · ${counts.sub}</span><span class="chip static">⋯ not submitted · ${counts.cont}</span><span class="chip static">▨ missed · ${counts.miss}</span>${pgDays.length ? `<span class="chip static" title="${PG}">* playground · ${pgDays.length}</span>` : ""}</div>
+        <div class="card"><div class="card-head"><div><h2>Submission record</h2></div>
+          <div class="controls"><button class="chip" id="cal-p" aria-label="Previous month">‹</button><button class="chip" id="cal-n" aria-label="Next month">›</button></div></div>
+          <div class="cal" id="lv-days"></div>
+          <div class="legend"><span class="chip static"><b class="good">■</b> submitted ${counts.sub}</span><span class="chip static">⋯ not submitted ${counts.cont}</span><span class="chip static">▨ no forecast ${counts.miss}</span>${pgDays.length ? `<span class="chip static">faded: playground (qualifying, not scored) ${pgDays.length}</span>` : ""}</div>
         </div>
-        <div class="card"><div class="card-head"><div><h2>Model and inputs</h2><p class="sub">Latest run ${esc(T.last_run.slice(0, 16).replace("T", " "))} UTC · ${T.runs} run${T.runs === 1 ? "" : "s"} published</p></div><span class="pill ${T.env === "production" ? "" : "warn"}">${esc(T.env)}</span></div>
-          <p><span class="mono">${esc(T.model)}</span>: t0-gamma (The Forecasting Company, Apache-2.0), zero-shot, 90 days of context, with covariates. D+2 to D+10 fall back to slot climatology. <a href="#backtest">Backtest results</a></p>
-          <div class="chips">${(T.features.length ? T.features : ["(feature list arrives with the first published run)"]).map(f => `<span class="chip static">${esc(f)}</span>`).join("")}</div>
+        <div class="card"><div class="card-head"><div><h2>Model and inputs</h2></div><span class="pill ${T.env === "production" ? "" : "warn"}">${esc(T.env)}</span></div>
+          <h3>Model</h3>${modelFacts(T.model, wx)}
+          <h3>Inputs</h3><div class="chips">${(T.features.length ? T.features : ["(arrives with the first published run)"]).map(f => `<span class="chip static">${esc(f)}</span>`).join("")}</div>
         </div>
       </div>
-      <div class="card"><div class="card-head"><div><h2>Daily scores</h2><p class="sub">Every target day, newest first. Click a row to show it in the chart.</p></div></div>
+      <div class="card"><div class="card-head"><div><h2>Daily scores</h2></div></div>
         <div class="tablewrap" style="max-height:520px" id="lv-daily"></div></div>`;
 
     const data = [x, e10, e90, s50, T.q50, T.b50, T.obs, t50];
@@ -356,7 +379,6 @@ async function renderLive(root) {
       ].map((s, i) => (i ? { ...s, show: shown[i] } : s)),
       bands: [{ series: [2, 1], fill: css("--band") }],
       axes: axes(`${LABEL[target]} (${unit})`),
-      hooks: { setScale: [(u, k) => k === "x" && summary(u.scales.x.min, u.scales.x.max)] },
       plugins: [shade(pgDays.map(d => [x[d.i0], x[d.i1] + STEP])), nowMarker(Date.now() / 1000), tooltip((u, i) => {
         const rows = [], on = k => u.series[k].show;
         if (on(6) && T.obs[i] != null) rows.push([css("--obs"), "Observed", `${f1(T.obs[i])} ${unit}`]);
@@ -365,7 +387,7 @@ async function renderLive(root) {
         if (on(1) && e10[i] != null) rows.push([css("--accent"), "q10–q90", `${f1(e10[i])} … ${f1(e90[i])}`]);
         if (on(5) && T.b50[i] != null) rows.push([css("--base"), "Climatology", `${f1(T.b50[i])} ${unit}`]);
         if (on(7) && t50[i] != null) rows.push([css("--tso"), `${m.source} forecast`, `${f1(t50[i])} ${unit}`]);
-        return rows.length ? ttHTML(fmtUTC(x[i]) + (dayInfo.get(madrid(x[i]).day)?.pg ? " · playground" : ""), rows) : null;
+        return rows.length ? ttHTML(fmtUTC(x[i]) + (dayInfo.get(madrid(x[i]).day)?.pg ? ", playground" : ""), rows) : null;
       })],
     }, data, root.querySelector("#lv-chart")), chartHeight);
     main.keepX = true;
@@ -377,58 +399,75 @@ async function renderLive(root) {
       b.setAttribute("aria-pressed", String(on));
       b.dataset.s.split(",").forEach(i => { shown[+i] = on; main.inst.setSeries(+i, { show: on }); });
     });
-    const zoomDay = k => { const d = dayInfo.get(k); main.inst.setScale("x", { min: x[d.i0], max: x[d.i1] + STEP }); };
-    root.querySelector("#lv-days").addEventListener("click", e => { const b = e.target.closest("button"); if (b) zoomDay(b.dataset.k); });
+    const zoomDay = k => { const d = dayInfo.get(k); if (d) main.inst.setScale("x", { min: x[d.i0], max: x[d.i1] + STEP }); };
 
-    // Summary table: the days in the chart's view; ratios only on days with a baseline.
-    const METRICS = [["rmse", "RMSE (q50)", f1, unit], ["mae", "MAE (q50)", f1, unit], ["winkler", "Winkler (q10–q90)", f1, unit], ["coverage", "Coverage (q10–q90)", pct, "target 80%"]];
-    const covClass = c => (c == null ? "" : Math.abs(c - 0.8) <= 0.05 ? "good" : "warn");
-    function summary(lo, hi) {
-      const inView = model.filter(d => d.t >= lo - 3600 && d.t < hi), both = inView.filter(d => base.has(d.key));
-      root.querySelector("#lv-span").textContent = inView.length
-        ? `${inView.length} scored day${inView.length === 1 ? "" : "s"} in view: ${fmtDay(inView[0].key)} – ${fmtDay(inView[inView.length - 1].key)}`
-        : "No measured days in view yet.";
-      root.querySelector("#lv-sum").innerHTML = `<table><thead><tr><th>Metric</th><th class="n">Our forecast</th><th class="n">Climatology</th><th class="n">Ratio</th><th>Unit</th></tr></thead><tbody>${METRICS.map(([m, label, f, u]) => {
-        const ours = mean(inView.map(d => d[m])), clim = mean(both.map(d => base.get(d.key)[m]));
-        const r = m === "coverage" || !both.length ? null : mean(both.map(d => d[m])) / clim;
-        return `<tr><td>${label}</td><td class="n ${m === "coverage" ? covClass(ours) : ""}"><b>${f(ours)}</b></td><td class="n muted">${f(clim)}</td><td class="n ${relClass(r)}">${r == null ? "–" : f3(r)}</td><td class="muted">${u}</td></tr>`;
-      }).join("")}</tbody></table>`;
-    }
-    summary(main.inst.scales.x.min, main.inst.scales.x.max);
-
-    // Official scores: one column per variable and metric, value with our rank among N.
-    const off = T.official ?? [], offEl = root.querySelector("#lv-off");
-    if (!off.length) offEl.innerHTML = `<p class="empty">No official scores yet. Predico scores a day once its measurements are in, usually a day or two after delivery.</p>`;
-    else {
-      const cols = [...new Set(off.map(r => `${r.variable} ${r.metric}`))].sort();
-      const byDay = new Map();
-      for (const r of off) (byDay.get(r.day) ?? byDay.set(r.day, {}).get(r.day))[`${r.variable} ${r.metric}`] = r;
-      const days = [...byDay.keys()].sort().reverse();
-      const rankCell = r => (r ? `<td class="n ${r.rank <= 3 ? `m${r.rank}` : ""}">${f1(r.value)} <span class="muted">·</span> ${r.rank <= 3 ? `<span class="medal">${r.rank}</span>` : r.rank}<span class="muted">/${r.participants}</span></td>` : `<td class="n muted">–</td>`);
-      const latest = byDay.get(days[0]);
-      offEl.innerHTML = `<div class="kpis">${cols.map(c => { const r = latest[c]; return kpi(`${c} · ${fmtDay(days[0])}`, r ? `${r.rank}<span class="muted" style="font-size:14px"> / ${r.participants}</span>` : "–", r ? `score ${f1(r.value)}` : ""); }).join("")}</div>
-        <div class="tablewrap" style="max-height:420px"><table><thead><tr><th>Day</th>${cols.map(c => `<th class="n">${esc(c)} <span class="muted">· rank</span></th>`).join("")}</tr></thead><tbody>${days.map(d => `<tr><td class="mono">${fmtDay(d)}</td>${cols.map(c => rankCell(byDay.get(d)[c])).join("")}</tr>`).join("")}</tbody></table></div>`;
-    }
-
-    // Daily table, newest first; days without measurements still show their status.
-    const scoredDay = new Map(model.map(d => [d.key, d]));
-    // TSO columns: RMSE and MAE when the target has a TSO forecast; Winkler only if it has a band
-    // (ENTSO-E's point forecast has q10 = q90, so its Winkler would only measure the missing band).
-    const t10 = T.t10 ?? nul(), t90 = T.t90 ?? nul(), tsoBand = hasTso && t10.some((v, i) => v != null && v !== t90[i]);
-    const tso = hasTso ? new Map(dailyScores(x, t10, t50, t90, T.obs).map(d => [d.key, d])) : new Map();
-    const withTso = { rmse: hasTso, mae: hasTso, winkler: tsoBand, coverage: false };
-    const cell = (d, b, t, m, f) => {
-      const v = d?.[m], c = b?.[m], r = m === "coverage" || v == null || c == null ? null : v / c;
-      return `<td class="n ${m === "coverage" ? covClass(v) : ""}">${f(v)}</td>${withTso[m] ? `<td class="n muted">${f(t?.[m])}</td>` : ""}<td class="n muted">${f(c)}</td>${m === "coverage" ? "" : `<td class="n ${relClass(r)}">${r == null ? "–" : f3(r)}</td>`}`;
+    // Calendar: two months, arrows move one month.
+    const drawCal = () => {
+      root.querySelector("#lv-days").innerHTML = calendar(months.slice(Math.max(0, calEnd - 1), calEnd + 1), record);
+      root.querySelector("#cal-p").disabled = calEnd <= 1;
+      root.querySelector("#cal-n").disabled = calEnd >= months.length - 1;
     };
+    drawCal();
+    root.querySelector("#cal-p").addEventListener("click", () => { calEnd = Math.max(1, calEnd - 1); drawCal(); });
+    root.querySelector("#cal-n").addEventListener("click", () => { calEnd = Math.min(months.length - 1, calEnd + 1); drawCal(); });
+    root.querySelector("#lv-days").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (b) zoomDay(b.dataset.k); });
+
+    // Benchmarks over the month of the latest scored day.
+    const month = model.length ? model.at(-1).key.slice(0, 7) : months.at(-1);
+    const inMonth = model.filter(d => d.key.startsWith(month)), offM = off.filter(r => r.day.startsWith(month));
+    const ref = hasTso ? tso : base, refName = hasTso ? "TSO" : "climatology";
+    root.querySelector("#lv-span").textContent = inMonth.length ? `${MON[+month.slice(5) - 1]} ${month.slice(0, 4)}: ${inMonth.length} scored day${inMonth.length === 1 ? "" : "s"}` : "No scored days this month yet.";
+    const METRICS = [["rmse", "RMSE (q50)", f1, unit], ["mae", "MAE (q50)", f1, unit], ["winkler", "Winkler (q10–q90)", f1, unit], ["coverage", "Coverage (q10–q90)", pct, ""]];
+    const offMean = (track, k) => mean(offM.filter(r => r.track === track).map(r => r[k]));
+    const TRACK = { rmse: "deterministic", winkler: "probabilistic" };
+    root.querySelector("#lv-sum").innerHTML = `<table><thead><tr><th>Metric</th><th class="n">Forecast</th>${hasTso ? `<th class="n">TSO</th>` : ""}<th class="n">Climatology</th><th class="n">Median forecast</th><th class="n">Best forecaster</th><th class="n">Ratio vs ${refName}</th><th>Unit</th></tr></thead><tbody>${METRICS.map(([k, label, f, u]) => {
+      const own = mean(inMonth.map(d => d[k])), clim = mean(inMonth.filter(d => base.has(d.key)).map(d => base.get(d.key)[k]));
+      const tsoV = withTso[k] ? mean(inMonth.filter(d => tso.has(d.key)).map(d => tso.get(d.key)[k])) : null;
+      const both = inMonth.filter(d => ref.has(d.key)), okRef = hasTso ? withTso[k] : true;
+      const r = k === "coverage" || !okRef || !both.length ? null : mean(both.map(d => d[k])) / mean(both.map(d => ref.get(d.key)[k]));
+      const tr = TRACK[k];
+      return `<tr><td>${label}</td><td class="n ${k === "coverage" ? covClass(own) : ""}"><b>${f(own)}</b></td>${hasTso ? `<td class="n muted">${f(tsoV)}</td>` : ""}<td class="n muted">${f(clim)}</td><td class="n muted">${tr ? f1(offMean(tr, "median")) : "–"}</td><td class="n muted">${tr ? f1(offMean(tr, "best")) : "–"}</td><td class="n ${relClass(r)}">${r == null ? "–" : f3(r)}</td><td class="muted">${u}</td></tr>`;
+    }).join("")}</tbody></table>`;
+
+    // Predico ranking this month: average rank, standing, daily rank.
+    const offEl = root.querySelector("#lv-off");
+    const offMonth = off.length ? off.map(r => r.day).sort().at(-1).slice(0, 7) : null, rk = off.filter(r => r.day.startsWith(offMonth));
+    if (!rk.length) offEl.innerHTML = `<p class="empty">No official scores yet. Predico scores a day once its measurements are in, usually a day or two after delivery.</p>`;
+    else {
+      root.querySelector("#lv-off-s").textContent = `${MON[+offMonth.slice(5) - 1]} ${offMonth.slice(0, 4)}, D+1, as scored by Predico so far.`;
+      const tracks = [["deterministic", "RMSE"], ["probabilistic", "Winkler"]].filter(([t]) => rk.some(r => r.track === t));
+      const last = t => rk.filter(r => r.track === t).sort((a, b) => a.day.localeCompare(b.day)).at(-1);
+      offEl.innerHTML = `<div class="kpis">${tracks.map(([t, l]) => { const rs = rk.filter(r => r.track === t), z = last(t); return kpi(`Average rank, ${l}`, f1(mean(rs.map(r => r.rank))), `of ${Math.round(mean(rs.map(r => r.participants)))} forecasters`) + kpi(`Standing, ${l}`, z.standing == null ? "–" : `${z.standing}<span class="muted" style="font-size:14px"> / ${z.standing_of}</span>`, "by monthly average score"); }).join("")}</div>
+        <div class="chart" id="lv-rank"></div>
+        <div class="legend">${tracks.map(([t, l], i) => `<span class="legend-i"><span class="sw" style="border-color:${i ? "var(--tso)" : "var(--accent-ink)"}"></span>Daily rank, ${l}</span>`).join("")}</div>`;
+      const dd = [...new Set(rk.map(r => r.day))].sort(), xs = dd.map(d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)) / 1000);
+      const ys = tracks.map(([t]) => dd.map(d => rk.find(r => r.day === d && r.track === t)?.rank ?? null));
+      const maxN = Math.max(...rk.map(r => r.participants));
+      mount(root.querySelector("#lv-rank"), (w, h) => new uPlot({
+        width: w, height: h, tzDate: tzUTC, legend: { show: false }, scales: { x: { time: true }, y: { dir: -1, range: [1, maxN] } },
+        cursor: { points: { size: 6, width: 2, fill: css("--surface") } },
+        series: [{}, ...tracks.map(([, l], i) => ({ ...line(`Rank, ${l}`, i ? css("--tso") : css("--accent-ink")), points: { show: true, size: 5 } }))],
+        axes: axes("Rank"),
+        plugins: [tooltip(seriesRows(s => fmtUTC(s).split(",")[0]))],
+      }, [xs, ...ys], root.querySelector("#lv-rank")), 240);
+    }
+
+    // Daily scores, newest first: forecast, the reference (TSO if it has that score, else
+    // climatology) and their ratio; a vertical rule between metrics.
+    const scoredDay = new Map(model.map(d => [d.key, d]));
     const groups = [["rmse", `RMSE (${unit})`, f1], ["mae", `MAE (${unit})`, f1], ["winkler", `Winkler (${unit})`, f1], ["coverage", "Coverage", pct]];
-    const subs = m => ["ours", ...(withTso[m] ? [`TSO`] : []), "clim.", ...(m === "coverage" ? [] : ["ratio"])];
-    const ncol = groups.reduce((a, [m]) => a + subs(m).length, 0);
+    const refOf = k => (withTso[k] ? ["TSO", tso] : ["Climatology", base]);
+    const subs = k => ["Forecast", refOf(k)[0], ...(k === "coverage" ? [] : ["Ratio"])];
+    const ncol = groups.reduce((a, [k]) => a + subs(k).length, 0);
+    const cell = (d, key, k, f) => {
+      const v = d?.[k], c = refOf(k)[1].get(key)?.[k], r = k === "coverage" || v == null || c == null ? null : v / c;
+      return `<td class="n sep ${k === "coverage" ? covClass(v) : ""}">${f(v)}</td><td class="n muted">${f(c)}</td>${k === "coverage" ? "" : `<td class="n ${relClass(r)}">${r == null ? "–" : f3(r)}</td>`}`;
+    };
     root.querySelector("#lv-daily").innerHTML = `<table><thead>
-      <tr><th rowspan="2">Day</th><th rowspan="2">Status</th>${groups.map(([m, l]) => `<th class="n" colspan="${subs(m).length}">${l}</th>`).join("")}</tr>
-      <tr>${groups.flatMap(([m]) => subs(m)).map(h => `<th class="n"${h === "TSO" ? ` title="${esc(m.source)}'s own forecast, published after the gate"` : ""}>${h}</th>`).join("")}</tr></thead><tbody>${[...record].reverse().map(r => {
-        const d = scoredDay.get(r.key), b = base.get(r.key), t = tso.get(r.key);
-        return `<tr class="click${r.pg ? " pg" : ""}" data-k="${r.key}"><td class="mono">${fmtDay(r.key)}${r.pg ? `<span title="${PG}">*</span>` : ""}</td><td><span class="pill ${r.state === "sub" ? "" : r.state === "cont" ? "warn" : "muted"}">${STATE[r.state]}${r.pg ? " · playground" : ""}</span></td>${d ? groups.map(([m, , f]) => cell(d, b, t, m, f)).join("") : `<td class="muted" colspan="${ncol}">${r.state === "miss" ? "no forecast" : "awaiting measurements"}</td>`}</tr>`;
+      <tr><th rowspan="2">Day</th><th rowspan="2">Status</th>${groups.map(([k, l]) => `<th class="n sep" colspan="${subs(k).length}">${l}</th>`).join("")}</tr>
+      <tr>${groups.flatMap(([k]) => subs(k).map((h, j) => `<th class="n${j ? "" : " sep"}">${h}</th>`)).join("")}</tr></thead><tbody>${[...record].reverse().map(r => {
+        const d = scoredDay.get(r.key);
+        return `<tr class="click${r.pg ? " pg" : ""}" data-k="${r.key}"><td class="mono" style="white-space:nowrap">${fmtDay(r.key)}</td><td><span class="pill ${r.state === "sub" ? "" : r.state === "cont" ? "warn" : "muted"}">${STATE[r.state]}${r.pg ? ", playground" : ""}</span></td>${d ? groups.map(([k, , f]) => cell(d, r.key, k, f)).join("") : `<td class="muted sep" colspan="${ncol}">${r.state === "miss" ? "no forecast" : "awaiting measurements"}</td>`}</tr>`;
       }).join("")}</tbody></table>`;
     root.querySelector("#lv-daily").addEventListener("click", e => { const tr = e.target.closest("tr[data-k]"); if (tr) zoomDay(tr.dataset.k); });
   }
@@ -463,7 +502,8 @@ function leaderboard(days, baseline) {
 
 async function renderBacktest(root) {
   const [allDays, meta, prof, wxAll] = await Promise.all([json("days.json"), json("meta.json"), json("profiles.json"), json("weather.json").catch(() => ({}))]);
-  const m = mk(), wx = (wxAll[m.id]?.models ?? []).map(r => r.name), targets = shortsOf(m, meta).filter(t => allDays[t]);
+  // Backtest configs predate AROME (live since 2026-12-27): a plain `cov` config reads the rest.
+  const m = mk(), wx = (wxAll[m.id]?.models ?? []).map(r => r.name).filter(n => n !== "WeatherNext 3" && n !== "Météo-France AROME"), targets = shortsOf(m, meta).filter(t => allDays[t]);
   if (!targets.length) {
     root.innerHTML = `<div class="head"><div><h1>Backtest</h1></div></div><div class="card"><p class="empty">No backtest of ${esc(m.name)} is published yet.</p></div>`;
     return;
@@ -474,14 +514,18 @@ async function renderBacktest(root) {
   const info = Object.fromEntries(CONFIGS.map(c => [c, parseConfig(c, wx)]));
   const label = c => cfgLabel(c, wx);
   const lb = leaderboard(days, meta.baseline), t0 = targets[0], live = meta.live_config[m.id];
-  const top = lb.filter(r => r.config !== live && r.config !== meta.baseline).slice(0, 2).map(r => r.config);
-  let sel = [live, meta.baseline, ...top].filter(c => CONFIGS.includes(c)), types = new Set(), absolute = false, sortK = "rank", sortDir = 1;
+  // Configs with notes (ablations, alternative origins) stay out of the table, except the live
+  // config and the TSO's forecast.
+  const rowsLb = lb.filter(r => !info[r.config].notes.length || r.config === live || type[r.config] === "TSO forecast");
+  rowsLb.forEach((r, i) => (r.rank = r.score == null ? null : i + 1));
+  const isRef = c => c === meta.baseline || type[c] === "TSO forecast";
+  const top = rowsLb.filter(r => !isRef(r.config)).slice(0, 3).map(r => r.config);
+  let sel = [...top, ...CONFIGS.filter(isRef)].filter(c => CONFIGS.includes(c)), absolute = false, sortK = "rank", sortDir = 1;
 
   root.innerHTML = `
-    <div class="head"><div><h1>Backtest</h1><p class="lede">Test year 1 Nov 2025 – 31 Oct 2026. Each forecast is made at 14:00 ${m.city} on D-1 from data published before then, and scored per local day as Predico does. <b>Lower is better.</b> ${m.missingTruth}</p></div></div>
-    <div class="card"><div class="card-head"><div><h2>Leaderboard</h2><p class="sub">Scores relative to <span class="mono">${esc(meta.baseline)}</span> (= 1.000) on the days both are scored. Highlighted: the live config. Hover a model for its config name; click a column to sort.</p></div>
-      <div class="controls"><div class="chips" id="bt-types">${["baseline", "TSO forecast", "foundation model", "ML"].filter(t => CONFIGS.some(c => type[c] === t)).map(t => `<button class="chip" data-v="${t}" aria-pressed="false">${t}</button>`).join("")}</div>
-      <label class="tog"><input type="checkbox" id="bt-abs"> absolute scores</label></div></div>
+    <div class="head"><div><h1>Backtest</h1><p class="lede">Test year 1 Nov 2025 – 31 Oct 2026. Each forecast is issued at ${meta.origin?.[t0] ?? "14:00"} ${m.city} on D-1 with the available data. ${m.missingTruth}</p></div></div>
+    <div class="card"><div class="card-head"><div><h2>Leaderboard</h2></div>
+      <div class="controls"><label class="tog"><input type="checkbox" id="bt-abs"> absolute scores</label></div></div>
       <div class="tablewrap" id="bt-lb"></div>
       <details><summary class="sub">How the scores work</summary><ul class="sub">
         <li><b>RMSE</b> (Predico's q50 score): √(mean (obs − q50)²) over a local day.</li>
@@ -489,14 +533,12 @@ async function renderBacktest(root) {
         <li><b>Coverage</b>: share of quarter-hours inside [q10, q90]; a calibrated model gets 80%.</li>
         <li><b>Score</b>: geometric mean of the ${targets.length > 1 ? "four normalised values (RMSE and Winkler, both targets)" : "two normalised values (RMSE and Winkler)"}; rank sorts by it.</li></ul></details>
     </div>
-    <div class="card"><div class="card-head"><div><h2>Configs in the charts below</h2><p class="sub">Same colour = same model family; dash = variant.</p></div></div><div class="chips" id="bt-sel"></div></div>
-    <div class="card"><div class="card-head"><div><h2>Day viewer</h2><p class="sub">The configs selected above, line styles as there. Times in UTC.</p></div>
+    <div class="card"><div class="card-head"><div><h2>Day viewer</h2></div>
       <div class="controls">${targetSeg("dv-t", targets, t0)}<input type="date" id="dv-d" value="${days[t0].days.at(-1)}" min="${days[t0].days[0]}" max="${days[t0].days.at(-1)}"></div></div>
       <div class="chart" id="dv-chart"></div>
-      <div class="legend sub"><span>lines: q50 of each config</span><span class="legend-i"><span class="sw box"></span>q10–q90 (first selected)</span><span class="legend-i"><span class="sw" style="border-color:var(--obs)"></span>actual</span></div>
-      <div class="legend sub" id="dv-s"></div></div>
+      <div class="legend sub"><span>Lines: q50 of each selected config</span><span class="legend-i"><span class="sw box"></span>q10–q90 (first selected)</span><span class="legend-i"><span class="sw" style="border-color:var(--obs)"></span>Observed</span></div></div>
     <div class="card"><div class="card-head"><div><h2>By month</h2></div><div class="controls">${targetSeg("mo-t", targets, t0)}${seg("mo-m", [["rmse", "RMSE"], ["winkler", "Winkler"]], "rmse")}</div></div><div class="chart" id="mo-chart"></div></div>
-    <div class="card"><div class="card-head"><div><h2>Absolute error of q50 by hour and weekday</h2><p class="sub">${m.city} time.</p></div><div class="controls">${targetSeg("pr-t", targets, t0)}</div></div>
+    <div class="card"><div class="card-head"><div><h2>Absolute error of q50 by hour and weekday (${m.city} time)</h2></div><div class="controls">${targetSeg("pr-t", targets, t0)}</div></div>
       <div class="grid2"><div class="chart" id="pr-h"></div><div class="chart" id="pr-w"></div></div></div>
     <div class="card"><div class="card-head"><div><h2>Win rate</h2><p class="sub">Cell (row A, column B): share of days scored for both where A has the lower score. Read across a row.</p></div>
       <div class="controls">${targetSeg("wr-t", targets, t0)}${seg("wr-m", [["rmse", "RMSE"], ["winkler", "Winkler"]], "rmse")}</div></div>
@@ -506,18 +548,18 @@ async function renderBacktest(root) {
   // Sortable columns: [key, header, value for sorting, cell html, numeric].
   const yesNo = v => (v == null ? "–" : v ? "yes" : "no");
   function drawLb() {
-    const rows = lb.filter(r => !types.size || types.has(type[r.config]));
-    const cols = targets.flatMap(t => [[`${t} rmse rel`, `${LABEL[t]} RMSE`, f3], [`${t} winkler rel`, `${LABEL[t]} Winkler`, f3], [`${t} coverage`, `${LABEL[t]} cov.`, pct],
-      ...(absolute ? [[`${t} rmse`, `${LABEL[t]} RMSE abs`, f1], [`${t} winkler`, `${LABEL[t]} Winkler abs`, f1], [`${t} days`, "days", String]] : [])]);
-    const notes = rows.some(r => info[r.config].notes.length), weather = rows.some(r => info[r.config].weather?.length);
+    const rows = rowsLb;
+    const tl = t => (targets.length > 1 ? `${LABEL[t]} ` : "");
+    const cols = targets.flatMap(t => [[`${t} rmse rel`, `${tl(t)}RMSE vs clim.`, f3], [`${t} winkler rel`, `${tl(t)}Winkler vs clim.`, f3], [`${t} coverage`, `${tl(t)}Coverage`, pct],
+      ...(absolute ? [[`${t} rmse`, `${tl(t)}RMSE`, f1], [`${t} winkler`, `${tl(t)}Winkler`, f1], [`${t} days`, "Days", String]] : [])]);
+    const weather = rows.some(r => info[r.config].weather?.length);
     const COLS = [
+      ["sel", "Plot", r => (sel.includes(r.config) ? 0 : 1), r => `<input type="checkbox" data-c="${esc(r.config)}" aria-label="Show ${esc(label(r.config))} in the charts"${sel.includes(r.config) ? " checked" : ""}>`, true],
       ["rank", "Rank", r => r.rank, r => (r.rank <= 3 ? `<span class="medal" title="${["Gold", "Silver", "Bronze"][r.rank - 1]}">${r.rank}</span>` : r.rank ?? "–"), true],
-      ["model", "Model", r => info[r.config].model, r => `<span title="${esc(r.config)}">${esc(info[r.config].model)}</span>${r.config === live ? ' <span class="pill">live</span>' : ""}`],
+      ["model", "Model", r => info[r.config].model, r => `<span class="legend-i" title="${esc(r.config)}">${swatch(r.config)}${esc(info[r.config].model)}</span>${r.config === live ? ' <span class="pill">live</span>' : ""}`],
       ["cov", "Covariates", r => yesNo(info[r.config].cov), r => yesNo(info[r.config].cov)],
       ["ctx", "Context", r => info[r.config].ctx, r => (info[r.config].ctx == null ? "–" : `${info[r.config].ctx} d`), true],
       ...(weather ? [["wx", "Weather", r => info[r.config].weather?.join(", ") ?? "", r => esc(info[r.config].weather?.join(", ") || "–")]] : []),
-      ...(notes ? [["notes", "Notes", r => info[r.config].notes.join(", "), r => esc(info[r.config].notes.join(", "))]] : []),
-      ["type", "Type", r => type[r.config], r => esc(type[r.config])],
       ["score", "Score", r => r.score, r => `<b>${f3(r.score)}</b>`, true],
       ...cols.map(([k, h, f]) => [k, h, r => r[k], r => f(r[k]), true]),
     ];
@@ -530,31 +572,21 @@ async function renderBacktest(root) {
     });
     const cls = k => (k === "score" || k.endsWith("rel") ? "rel" : "");
     lbEl.innerHTML = `<table><thead><tr>${COLS.map(([k, h, , , num]) => `<th class="${num ? "n" : ""}" data-k="${k}" style="cursor:pointer" aria-sort="${k === sortK ? (sortDir > 0 ? "ascending" : "descending") : "none"}">${h}${k === sortK ? (sortDir > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>${sorted.map(r =>
-      `<tr class="${r.config === live ? "live" : ""} ${r.rank <= 3 ? `m${r.rank}` : ""}">${COLS.map(([k, , v, html, num]) => `<td class="${num ? "n" : ""} ${cls(k) ? relClass(v(r)) : ["cov", "ctx", "type", "wx", "notes"].includes(k) ? "muted" : ""}">${html(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+      `<tr class="${r.config === live ? "live" : ""} ${r.rank <= 3 ? `m${r.rank}` : ""}">${COLS.map(([k, , v, html, num]) => `<td class="${num ? "n" : ""} ${cls(k) ? relClass(v(r)) : ["cov", "ctx", "wx"].includes(k) ? "muted" : ""}">${html(r)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   }
+  lbEl.addEventListener("change", e => {
+    const c = e.target.dataset?.c; if (!c) return;
+    sel = sel.includes(c) ? sel.filter(x => x !== c) : [...sel, c];
+    redrawSel();
+  });
   lbEl.addEventListener("click", e => {
     const th = e.target.closest("th[data-k]"); if (!th) return;
     sortDir = th.dataset.k === sortK ? -sortDir : 1; sortK = th.dataset.k;
     drawLb();
   });
   drawLb();
-  root.querySelector("#bt-types").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    types.has(b.dataset.v) ? types.delete(b.dataset.v) : types.add(b.dataset.v);
-    b.setAttribute("aria-pressed", String(types.has(b.dataset.v)));
-    drawLb();
-  });
   root.querySelector("#bt-abs").addEventListener("change", e => { absolute = e.target.checked; drawLb(); });
 
-  const selEl = root.querySelector("#bt-sel");
-  const drawSel = () => (selEl.innerHTML = lb.map(r => `<button class="chip legend-i" data-v="${r.config}" title="${esc(r.config)}" aria-pressed="${sel.includes(r.config)}">${swatch(r.config)} ${esc(label(r.config))}</button>`).join(""));
-  drawSel();
-  selEl.addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    sel = sel.includes(b.dataset.v) ? sel.filter(c => c !== b.dataset.v) : [...sel, b.dataset.v];
-    b.setAttribute("aria-pressed", String(sel.includes(b.dataset.v)));
-    redrawSel();
-  });
   const cfgSeries = c => { const st = configStyle(c); return line(label(c), st.color, { dash: st.dash, width: c === live ? 2.5 : 1.75 }); };
 
   // By month
@@ -601,8 +633,6 @@ async function renderBacktest(root) {
     const steps = await Promise.all(sel.map(c => json(`steps/${dvT}/${c}.json`)));
     const [i0, i1] = r, sl = a => a.slice(i0, i1 + 1);
     const xs = sl(x), obs = target[dvT].slice(off + i0, off + i1 + 1);
-    const k = days[dvT].days.indexOf(key);
-    root.querySelector("#dv-s").innerHTML = k < 0 ? "" : `<span>This day:</span>${sel.map(c => `<span class="legend-i" title="${esc(label(c))}">${swatch(c)} RMSE ${f1(days[dvT].configs[c].rmse[k])} · Winkler ${f1(days[dvT].configs[c].winkler[k])}</span>`).join("")}`;
     const first = steps[0];
     const build = (w, h) => new uPlot({
       width: w, height: h, tzDate: tzUTC, legend: { show: false }, scales: { x: { time: true } },
@@ -626,7 +656,7 @@ async function renderBacktest(root) {
     const order = lb.map(r => r.config).filter(c => sel.includes(c));
     const d = days[wrT].configs;
     const cell = (a, b) => { let w = 0, n = 0; const A = d[a][wrM], B = d[b][wrM]; for (let i = 0; i < A.length; i++) if (A[i] != null && B[i] != null) { n++; if (A[i] < B[i]) w++; } return n ? w / n : null; };
-    root.querySelector("#wr").innerHTML = order.length < 2 ? `<p class="empty">Select at least two configs above.</p>` :
+    root.querySelector("#wr").innerHTML = order.length < 2 ? `<p class="empty">Tick at least two configs in the leaderboard.</p>` :
       `<table><thead><tr><th>A \\ B</th>${order.map(c => `<th class="n" title="${esc(c)}" style="white-space:normal;min-width:8em">${esc(label(c))}</th>`).join("")}</tr></thead><tbody>${order.map(a => `<tr><td title="${esc(a)}" style="white-space:nowrap">${esc(label(a))}</td>${order.map(b => {
         if (a === b) return `<td></td>`;
         const v = cell(a, b), g = v == null ? 0 : (v - 0.5) * 2;
@@ -648,21 +678,20 @@ async function renderTarget(root) {
   const cal = x.map(madrid);
   let t = shorts[0];
   root.innerHTML = `
-    <div class="head"><div><h1>Target data</h1><p class="lede">${mkt.about(fmtDay(cal[0].day), fmtDay(cal[n - 1].day))}</p></div>
+    <div class="head"><div><h1>Target data</h1><p class="lede">${mkt.about(fmtDay(cal[0].day), fmtDay(cal[n - 1].day), mkt.v)}</p></div>
     <div class="controls">${targetSeg("tg-t", shorts, t)}</div></div>
     <div class="kpis" id="tg-k"></div>
-    <div class="card"><div class="card-head"><div><h2>Time series</h2><p class="sub">Every quarter-hour of the history. Times in UTC.</p></div><div class="controls">${seg("tg-r", [["14", "14 days"], ["90", "90 days"], ["all", "All"]], "90")}</div></div>
-      <div class="chart" id="tg-ts"></div><div class="foot"><span></span><span class="hint">drag to zoom · double-click to reset</span></div></div>
-    <div class="card"><div class="card-head"><div><h2>Typical patterns</h2><p class="sub">Mean (line) and q10–q90 (band) over the whole history, ${mkt.city} time.</p></div></div>
+    <div class="card"><div class="card-head"><div><h2>Time series</h2></div><div class="controls">${seg("tg-r", [["14", "14 days"], ["90", "90 days"], ["all", "All"]], "90")}</div></div>
+      <div class="chart" id="tg-ts"></div></div>
+    <div class="card"><div class="card-head"><div><h2>Typical patterns (${mkt.city} time)</h2></div></div>
       <div class="grid3"><div class="chart" id="tg-p1"></div><div class="chart" id="tg-p2"></div><div class="chart" id="tg-p3"></div></div></div>
     <div class="grid2">
       <div class="card"><div class="card-head"><div><h2>Distribution</h2><p class="sub">Clipped to the 0.5–99.5% range for display.</p></div></div><div class="chart" id="tg-h"></div></div>
       ${scatter ? `<div class="card"><div class="card-head"><div><h2>Price vs energy</h2><p class="sub">A random sample of 5,000 quarter-hours.</p></div></div><canvas class="scatter" id="tg-sc" role="img" aria-label="Scatter of mFRR price against net mFRR energy"></canvas></div>` : ""}
     </div>
-    <div class="card"><div class="card-head"><div><h2>Per day</h2><p class="sub" id="tg-ms"></p></div><div class="controls">${seg("tg-mk", [["miss", "Missing"], ["zero", "Exact zeros"]], "miss")}</div></div>
-      <div style="overflow-x:auto"><div class="heat" id="tg-heat"></div></div></div>`;
+`;
 
-  let range = "90", kind = "miss";
+  let range = "90";
   const ts = mount(root.querySelector("#tg-ts"), (w, h) => new uPlot({
     width: w, height: h, tzDate: tzUTC, legend: { show: false }, scales: { x: { time: true } },
     cursor: { drag: { x: true, y: false }, points: { size: 6, width: 2, fill: css("--surface") }, bind: { dblclick: () => () => { setR(range); return null; } } },
@@ -743,26 +772,9 @@ async function renderTarget(root) {
   };
   if (scatter) mount(scEl, w => { drawScatter(w); return { destroy() {}, setSize: ({ width }) => drawScatter(width) }; }, 360);
 
-  function heat() {
-    const per = new Map();
-    target[t].forEach((v, i) => { const k = cal[i].day; per.set(k, (per.get(k) ?? 0) + (kind === "miss" ? v == null : v === 0)); });
-    const max = Math.max(1, ...per.values()), total = [...per.values()].reduce((a, b) => a + b, 0);
-    root.querySelector("#tg-ms").textContent = `${kind === "miss" ? "Missing" : "Exactly zero"} quarter-hours per day: ${total.toLocaleString("en-GB")} of ${n.toLocaleString("en-GB")} (${pct(total / n)}).${t === "energy" && kind === "miss" ? " Energy gaps were filled with 0 upstream: use Exact zeros to see them." : ""}`;
-    let html = `<span class="lab"></span>${Array.from({ length: 31 }, (_, d) => `<span class="lab" style="text-align:center">${d % 5 === 0 ? d + 1 : ""}</span>`).join("")}`;
-    for (const m of months) {
-      html += `<span class="lab">${MON[+m.slice(5) - 1]} ${m.slice(2, 4)}</span>`;
-      for (let d = 1; d <= 31; d++) {
-        const k = `${m}-${pad(d)}`, v = per.get(k);
-        html += v == null ? `<div></div>` : `<div title="${fmtDay(k)}: ${v}" style="background:${v ? `color-mix(in srgb, var(--warn) ${Math.round(15 + (85 * v) / max)}%, var(--grid))` : "var(--grid)"}"></div>`;
-      }
-    }
-    root.querySelector("#tg-heat").innerHTML = html;
-  }
-  heat();
   setR(range);
-  onSeg(root, "tg-mk", v => { kind = v; heat(); });
   onSeg(root, "tg-t", v => {
-    t = v; heat();
+    t = v;
     rebuild(ts); setR(range);
     profCharts.forEach(rebuild); rebuild(hist);
   });
@@ -798,8 +810,8 @@ async function renderInputs(root) {
   const groups = new Set(cat.flatMap(r => (r.group ? r.group.split(", ") : [])));
   const cats = [...new Set(cat.map(r => r.category))].map(c => ({ c, n: cat.filter(r => r.category === c).length, used: cat.filter(r => r.category === c && r.used).length })).sort((a, b) => b.used - a.used || b.n - a.n);
   root.innerHTML = `
-    <div class="head"><div><h1>Input features</h1><p class="lede">Every series we could feed a model. ESIOS serves <b>indicators</b> (time series), <b>offer indicators</b> (bid curves) and <b>archives</b> (bulk files). Calendar columns are computed. <b>Used</b> marks series in a feature group of <span class="mono">configs/groups.toml</span>; availability <b>future</b> = known for the target day before the gate, <b>past</b> = only known up to the forecast origin. Categories come from keyword rules on the English name, so a few rows may sit in the wrong bucket.</p></div></div>
-    ${used.size ? `<div class="card"><div class="card-head"><div><h2>Used by the live model</h2><p class="sub">The ${used.size} input columns of the latest live run (besides the target's own history).</p></div></div><div class="chips">${[...used].sort().map(f => `<span class="chip static mono">${esc(f)}</span>`).join("")}</div></div>` : ""}
+    <div class="head"><div><h1>Input features</h1><p class="lede">Used marks series that have been considered in the backtest process.</p></div></div>
+    ${used.size ? `<div class="card"><div class="card-head"><div><h2>Used by the live model</h2></div></div><div class="chips">${[...used].sort().map(f => `<span class="chip static mono">${esc(f)}</span>`).join("")}</div></div>` : ""}
     <div class="kpis">${kpi("Series", cat.length.toLocaleString("en-GB"))}${kpi("Used", String(cat.filter(r => r.used).length))}${kpi("Feature groups", String(groups.size))}</div>
     <div class="card"><div class="card-head"><div><h2>Catalog</h2><p class="sub" id="in-n"></p></div>
       <div class="controls"><select id="in-c" aria-label="Category"><option value="">All categories</option>${cats.map(c => `<option value="${esc(c.c)}">${esc(c.c)} (${c.used}/${c.n})</option>`).join("")}</select>
@@ -836,12 +848,12 @@ async function renderFeatures(root) {
   const geo = (await json("geo.json").catch(() => ({})))[m.id];
   const wx = (await json("weather.json").catch(() => ({})))[m.id];
   root.innerHTML = `
-    <div class="head"><div><h1>Input features</h1><p class="lede">The columns the ${esc(m.name)} models see, one line each in <span class="mono">configs/groups.toml</span>. Availability <b>future</b> = known for the target day before the gate, <b>past</b> = only known up to the forecast origin. <b>Live</b> marks the columns the latest live run used.</p></div></div>
-    ${geo ? `<div class="card"><div class="card-head"><div><h2>Weather sampling</h2><p class="sub">${geo.sets.map(s => `${s.points.length} points (${s.weighted ? "weighted by PV capacity; dot size = weight" : "plain mean"}): ${s.runs.join(" and ")} run of D-1`).join(" · ")}. Outline: ${esc(geo.label)}.</p></div></div>
+    <div class="head"><div><h1>Input features</h1><p class="lede">Columns of <span class="mono">configs/groups.toml</span>. Live marks the columns the latest live run used.</p></div></div>
+    ${geo ? `<div class="card"><div class="card-head"><div><h2>Weather sampling</h2><p class="sub">${geo.sets.map(s => `${s.points.length} points (${s.weighted ? "weighted by PV capacity; dot size = weight" : "plain mean"}): ${s.fresh ? `latest runs of ${s.runs.join(", ")}` : `${s.runs.join(", ")} run of D-1`}`).join("; ")}. Outline: ${esc(geo.label)}.</p></div></div>
       <div class="map" id="ft-map" role="img" aria-label="Map of the weather points"></div>
       <p class="sub">Boundaries: ${esc(geo.credit)}.</p></div>` : ""}
     ${wx ? weatherTimeline(wx, m) : ""}
-    <div class="card"><div class="card-head"><div><h2>Feature columns</h2><p class="sub">${rows.length} columns · ${rows.filter(r => used.has(r.column)).length} in the latest live run</p></div></div>
+    <div class="card"><div class="card-head"><div><h2>Feature columns</h2><p class="sub">${rows.length} columns, ${rows.filter(r => used.has(r.column)).length} in the latest live run</p></div></div>
       <div class="tablewrap"><table><thead><tr><th>Live</th><th>Group</th><th>Column</th><th>Source</th><th>Availability</th><th>Description</th></tr></thead><tbody>${rows.map(r =>
         `<tr><td>${used.has(r.column) ? '<span class="pill">live</span>' : ""}</td><td class="mono">${esc(r.group)}</td><td class="mono">${esc(r.column)}</td><td class="mono">${esc(r.source)}</td><td>${esc(r.availability)}</td><td class="desc">${esc(r.description)}</td></tr>`).join("")}</tbody></table></div></div>`;
   // In the chart registry, so a theme switch redraws it in the new colours.
@@ -871,7 +883,7 @@ function drawMap(el, geo, cities) {
   for (const s of geo.sets) for (const [lat, lon, w] of s.points) {
     const r = s.weighted ? 5 + Math.sqrt(w) * 30 : 7;
     L.circleMarker([lat, lon], { radius: r, color: css("--surface"), weight: 2, fillColor: css("--tso"), fillOpacity: 0.9 })
-      .bindTooltip(`${lat.toFixed(2)}, ${lon.toFixed(2)}${s.weighted ? ` · weight ${(w * 100).toFixed(1)}%` : ""}<br>${s.runs.join(", ")}`)
+      .bindTooltip(`${lat.toFixed(2)}, ${lon.toFixed(2)}${s.weighted ? `, weight ${(w * 100).toFixed(1)}%` : ""}<br>${s.runs.join(", ")}`)
       .addTo(map);
   }
   return { destroy: () => map.remove(), setSize: () => map.invalidateSize() };
@@ -915,7 +927,7 @@ function weatherTimeline(w, m) {
       const a = Math.max(s, t0), b = Math.min(s + r.latency, t1), used = !intraday && s === r.used;
       if (b <= a) continue;
       const yl = y + (lanes > 1 ? ((Math.round(s / r.cycle) % lanes) - (lanes - 1) / 2) * 9 : 0);
-      const title = `${r.name} ${hm(s)} UTC run (${loc(s)} ${city}): on Open-Meteo ~${loc(s + r.latency)} ${city} (${hm(s + r.latency)} UTC), ${dur(r.latency)} after init${used ? "; the run we read" : ""}`;
+      const title = `${r.name} ${hm(s)} UTC run (${loc(s)} ${city}): available ~${loc(s + r.latency)} ${city} (${hm(s + r.latency)} UTC), ${dur(r.latency)} after init${used ? "; the run used" : ""}`;
       svg += `<g><title>${esc(title)}</title><rect x="${X(a)}" y="${yl - (used ? 4 : 2.5)}" width="${Math.max(2, X(b) - X(a))}" height="${used ? 8 : 5}" rx="${used ? 4 : 2.5}" style="fill:${used ? "var(--accent-ink)" : OTHER}"/>`;
       if (s + r.latency <= t1) svg += `<circle cx="${X(s + r.latency)}" cy="${yl}" r="${used ? 5 : 3.5}" style="fill:${used ? "var(--accent-ink)" : "var(--ink-soft)"};stroke:var(--surface);stroke-width:1.5"/>`;
       svg += `<rect x="${X(a)}" y="${yl - 5}" width="${Math.max(8, X(b) - X(a))}" height="10" fill="transparent"/></g>`;
@@ -930,36 +942,36 @@ function weatherTimeline(w, m) {
     svg += vline(w.gate, "var(--ink)", "", `Predico gate ${loc(w.gate)} ${m.city} (${hm(w.gate)} UTC)`);
   }
   const legend = intraday
-    ? `<span class="legend-i"><span class="sw" style="border-color:${OTHER};border-top-width:6px"></span>run: init → on Open-Meteo</span><span class="legend-i"><span class="sw dot" style="border-color:var(--ink-soft)"></span>hourly intraday gates</span>`
-    : `<span class="legend-i"><span class="sw thick" style="border-color:var(--accent-ink)"></span>run we read</span><span class="legend-i"><span class="sw" style="border-color:${OTHER};border-top-width:6px"></span>other runs: init → on Open-Meteo</span><span class="legend-i"><span class="sw dash" style="border-color:var(--base)"></span>origin ${loc(w.origin)} ${m.city}</span><span class="legend-i"><span class="sw dot" style="border-color:var(--cont)"></span>live run ${loc(w.submit)}</span><span class="legend-i"><span class="sw" style="border-color:var(--ink)"></span>Predico gate ${loc(w.gate)} ${m.city}</span>`;
+    ? `<span class="legend-i"><span class="sw" style="border-color:${OTHER};border-top-width:6px"></span>run: init to availability</span><span class="legend-i"><span class="sw dot" style="border-color:var(--ink-soft)"></span>hourly intraday gates</span>`
+    : `<span class="legend-i"><span class="sw thick" style="border-color:var(--accent-ink)"></span>run used</span><span class="legend-i"><span class="sw" style="border-color:${OTHER};border-top-width:6px"></span>other runs: init to availability</span><span class="legend-i"><span class="sw dash" style="border-color:var(--base)"></span>origin ${loc(w.origin)} ${m.city}</span><span class="legend-i"><span class="sw dot" style="border-color:var(--cont)"></span>live run ${loc(w.submit)}</span><span class="legend-i"><span class="sw" style="border-color:var(--ink)"></span>Predico gate ${loc(w.gate)} ${m.city}</span>`;
   const rows = w.models.map(r => {
     const runs = Array.from({ length: 24 / (r.cycle / H) }, (_, k) => pad((k * r.cycle) / H)).join(", ");
-    return `<tr><td>${esc(r.name)}</td><td class="mono">${runs}</td><td class="n">${dur(r.latency)}</td>${intraday ? `<td class="muted">not chosen yet</td>` : `<td class="mono">${hm(r.used)} UTC, ${fmtDay(new Date(r.used * 1000).toISOString().slice(0, 10))}</td><td class="n">${loc(r.used + r.latency)}</td><td class="n">${dur(w.origin - r.used - r.latency)}</td>`}</tr>`;
+    return `<tr><td>${esc(r.name)}</td><td class="mono">${runs}</td><td class="n">${dur(r.latency)}</td>${intraday ? "" : `<td class="mono">${hm(r.used)} UTC, ${fmtDay(new Date(r.used * 1000).toISOString().slice(0, 10))}</td><td class="n">${loc(r.used + r.latency)}</td><td class="n">${dur(w.submit - r.used - r.latency)}</td>`}</tr>`;
   }).join("");
   return `<div class="card"><div class="card-head"><div><h2>Weather runs and gates</h2><p class="sub">${intraday
-      ? `Today (${fmtDay(w.day)}), chart in ${esc(zone)}. Each archived run from init to when Open-Meteo serves it; Predico's intraday sessions close every hour. Which run the intraday forecasts read is not decided yet.`
-      : `For tomorrow's session (D-1 = ${fmtDay(w.day)}), chart in ${esc(zone)}; runs keep their UTC names. Each archived run from init to when Open-Meteo serves it (typical delays, measured Nov 2026); the run we read is one that is out well before the ${loc(w.origin)} ${m.city} origin, the same in the backtest and live. Hover a bar for its times.`}</p></div></div>
+      ? `Today (${fmtDay(w.day)}). Each hourly run reads the latest run of every model available at that moment.`
+      : `Session of D-1 = ${fmtDay(w.day)}. Highlighted: the run each model contributes to the live run at ${loc(w.submit)} ${m.city}.`}</p></div></div>
     <div class="chart" style="overflow-x:auto"><svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Timeline of weather model runs, their availability and the gate; the table below lists the same" style="font:11px var(--mono);display:block;min-width:640px">${svg}</svg></div>
     <div class="legend sub">${legend}</div>
-    <div class="tablewrap"><table><thead><tr><th>Model</th><th>Runs (UTC)</th><th class="n">Out after</th><th>Run we read</th>${intraday ? "" : `<th class="n">Out at (${esc(city)})</th><th class="n">Margin to origin</th>`}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    <div class="tablewrap"><table><thead><tr><th>Model</th><th>Runs (UTC)</th><th class="n">Out after</th>${intraday ? "" : `<th>Run used</th><th class="n">Out at (${esc(city)})</th><th class="n">Margin to live run</th>`}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
 // --- Countries and variables (Predico resources) -------------------------------------------
 // data: build.py MARKETS key (target/<data>.json, features.json, geo.json, weather.json).
 // city/tz/gateLocal/source/missingTruth/about: tab texts.
-const de50Hertz = what => (from, to) => `The truth series from <span class="mono">v2/target_50hertz.parquet</span>: ENTSO-E actual generation, ${what}, 50Hertz control area, MW (mean per quarter-hour), 15-min, ${from} – ${to}. As Predico does, points the curve omits repeat the previous value (curve type A03), each series before summing.`;
+const de50Hertz = (name, what) => (from, to) => `Target German ${name} from ${from} to ${to} at 15-min granularity: ENTSO-E actual generation, ${what}, 50Hertz control area. As Predico does, points the curve omits repeat the previous value (curve type A03).`;
 const COUNTRIES = [
   { id: "es", name: "Spain", program: "EDP", data: "es-mfrr", catalog: true, city: "Madrid", tz: "Europe/Madrid", gateLocal: "17:00 Madrid on D-1", source: "ESIOS",
     missingTruth: "Quarter-hours without truth (no mFRR activation, so no price) are left out.",
-    about: (from, to) => `The truth series from <span class="mono">v1/target.parquet</span>: mFRR activated <b>energy</b> (net, MWh per quarter-hour, upward positive) and mFRR <b>price</b> (EUR/MWh), Spain, 15-min, ${from} – ${to}. Missing energy is filled with 0 (no activation); missing price stays empty. No data during the Iberian blackout (28 Apr – 6 May 2025). Prices rise from Jul 2026 (monthly mean ~100 → ~157 EUR/MWh).`,
+    about: (from, to, v) => `Target Spanish ${v === "price" ? "mFRR price (EUR/MWh)" : "mFRR energy (net MWh per quarter-hour, upward positive)"} from ${from} to ${to} at 15-min granularity. Missing energy is filled with 0 (no activation); missing price stays empty. No data during the Iberian blackout (28 Apr – 6 May 2025).`,
     vars: [{ id: "energy", name: "mFRR energy", resource: "spain_mfrr_energy" }, { id: "price", name: "mFRR price", resource: "spain_mfrr_price" }] },
   { id: "de", name: "Germany", program: "50Hertz", city: "Berlin", tz: "Europe/Berlin", gateLocal: "15:00 Berlin on D-1", source: "ENTSO-E", missingTruth: "",
     vars: [
-      { id: "wind", name: "Wind", resource: "germany_wind_50hertz_ca", data: "de-wind", about: de50Hertz("wind offshore + onshore (A75 B18 + B19)") },
-      { id: "solar", name: "Solar", resource: "germany_solar_50hertz_ca", data: "de-solar", about: de50Hertz("solar (A75 B16)") },
+      { id: "wind", name: "Wind", resource: "germany_wind_50hertz_ca", data: "de-wind", about: de50Hertz("wind", "offshore + onshore (A75 B18 + B19)") },
+      { id: "solar", name: "Solar", resource: "germany_solar_50hertz_ca", data: "de-solar", about: de50Hertz("solar", "solar (A75 B16)") },
     ] },
   { id: "be", name: "Belgium", program: "Elia", data: "be-solar", city: "Brussels", tz: "Europe/Brussels", gateLocal: "10:00 Brussels on D-1", source: "Elia", missingTruth: "",
-    about: (from, to) => `The truth series from <span class="mono">target_elia.parquet</span>: Elia's measured PV generation, Belgium total (TSO + DSO connected), MW (mean per quarter-hour), 15-min, ${from} – ${to}. Elia dataset ods032 up to 25 Oct 2026, then ods209 (and ods210 for the latest hours), as Predico scores it. The same series scores the D+1 and the intraday sessions.`,
+    about: (from, to) => `Target Belgian solar from ${from} to ${to} at 15-min granularity: Elia's measured PV, Belgium total (TSO and DSO connected). Elia dataset ods032 up to 25 Oct 2026, then ods209 and ods210, as Predico scores it; the same series scores the D+1 and the intraday sessions.`,
     vars: [
       { id: "solar", name: "Solar D+1", resource: "belgium_solar_opendata_elia" },
       { id: "solar-intraday", name: "Solar intraday", resource: "belgium_solar_opendata_elia", intraday: true, gateLocal: "every hour, intraday" },
@@ -980,15 +992,57 @@ function parseHash() {
 }
 const href = (c, v, tab) => `#${c}/${v}/${tab}`;
 
-// Live and backtest of the intraday sessions: not wired yet, say so without inventing data.
-function intradaySoon(root, tab) {
-  const m = mk();
-  root.innerHTML = `<div class="head"><div><h1>${esc(TAB_NAMES[tab])}: ${esc(m.name)}</h1></div></div>
-    <div class="card soon"><span class="pill muted">being added</span>
-      <p class="lede">Predico's Elia program also runs <b>hourly intraday sessions</b> for Belgian solar, with challenges that start the same day. Our hourly intraday submissions are being added; the D+1 forecast does not cover them. ${tab === "live" ? "Their forecasts appear here after each gate, once they run." : "A backtest follows once the intraday runs exist."}</p>
-      <dl><dt>Predico resource</dt><dd>${esc(m.resource)}</dd><dt>Gates</dt><dd>every hour, intraday</dd><dt>Truth</dt><dd>Elia Open Data, Belgium total (same as D+1)</dd>
-        <dt>Benchmark</dt><dd>Elia's most recent forecast (mostrecentforecast in ods032/ods209/ods210)</dd></dl>
-      <p class="sub"><a href="${href(m.c, m.v, "target")}">Target data</a> and <a href="${href(m.c, m.v, "inputs")}">input features</a> (with the weather runs against the hourly gates) are the D+1 ones.</p></div>`;
+// Intraday sessions (Belgian solar): Live = the freshest published forecast at lead 0 (the latest
+// run before each quarter-hour's hourly gate) against Elia's most recent forecast at the same
+// gate (build.py intraday); Backtest = results/<target>/intraday. Predico's ranking: horizon 0.
+async function renderIntraday(root, tab) {
+  const [all, meta, live] = await Promise.all([json("intraday.json").catch(() => ({})), json("meta.json"), json("live.json").catch(() => ({}))]);
+  const m = mk(), short = shortsOf(m, meta)[0], D = all[short] ?? {}, unit = meta.units[short];
+  if (tab === "backtest") {
+    const bt = D.backtest ?? [];
+    root.innerHTML = `<div class="head"><div><h1>Intraday backtest</h1><p class="lede">Each forecast is issued for the hourly intraday gates with the data available at the issue time, scored per local day.</p></div></div>
+      <div class="card"><div class="card-head"><div><h2>Configs</h2></div></div>${bt.length ? `<div class="tablewrap"><table><thead><tr><th>Model</th><th>Period</th><th class="n">Days</th><th class="n">RMSE (${unit})</th><th class="n">Winkler (${unit})</th><th class="n">Coverage</th></tr></thead><tbody>${bt.map(r => `<tr><td title="${esc(r.config)}">${esc(cfgLabel(r.config.replace(/_intraday\d+h$/, "")))}</td><td>${fmtDay(r.from)} – ${fmtDay(r.to)}</td><td class="n">${r.days}</td><td class="n">${f1(r.rmse)}</td><td class="n">${f1(r.winkler)}</td><td class="n ${covClass(r.coverage)}">${pct(r.coverage)}</td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">No intraday backtest is published yet.</p>`}</div>`;
+    return;
+  }
+  const head = `<div class="head"><div><h1>Intraday live forecasts</h1><p class="lede">For each quarter-hour, the latest run before its hourly gate (lead 0), against Elia's most recent forecast at the same gate.</p></div></div>`;
+  if (!D.q50) { root.innerHTML = `${head}<div class="card"><p class="empty">No intraday forecasts are published yet.</p></div>`; return; }
+  const n = D.q50.length, x = Array.from({ length: n }, (_, i) => D.start + i * STEP);
+  const fc = dailyScores(x, D.q10, D.q50, D.q90, D.obs);
+  // Elia's forecast is scored only on the days its archive covers, and the forecast on the same quarter-hours.
+  const both = D.q50.map((v, i) => (D.e50[i] != null ? v : null)), obsE = D.obs.map((v, i) => (D.e50[i] != null ? v : null));
+  const fcE = new Map(dailyScores(x, D.q10, both, D.q90, obsE).map(d => [d.key, d]));
+  // Only days the archive covers almost whole (a partial day is mostly night: ratios blow up).
+  const nDay = new Map(fc.map(d => [d.key, d.n]));
+  const el = new Map(dailyScores(x, D.e10, D.e50, D.e90, obsE).filter(d => d.n >= 0.9 * (nDay.get(d.key) ?? 96)).map(d => [d.key, d]));
+  const off = (live.targets?.[short]?.official ?? []).filter(r => r.horizon === 0);
+  root.innerHTML = `${head}
+    <div class="card"><div class="card-head"><div><h2>Forecast vs measured</h2></div><div class="controls">${seg("id-r", [["3", "3 days"], ["14", "14 days"], ["all", "All"]], "3")}</div></div>
+      <div class="chart" id="id-chart"></div>
+      <div class="legend"><span class="legend-i"><span class="sw" style="border-color:var(--obs)"></span>Observed (Elia)</span><span class="legend-i"><span class="sw thick" style="border-color:var(--sub)"></span>Forecast at lead 0</span><span class="legend-i"><span class="sw box"></span>Interval (q10–q90)</span><span class="legend-i"><span class="sw dash" style="border-color:var(--tso)"></span>Elia most recent forecast</span></div></div>
+    <div class="card"><div class="card-head"><div><h2>Daily scores at lead 0</h2></div></div>
+      <div class="tablewrap" style="max-height:520px"><table><thead><tr><th rowspan="2">Day</th><th class="n sep" colspan="3">RMSE (${unit})</th><th class="n sep" colspan="3">Winkler (${unit})</th><th class="n sep" colspan="2">Coverage</th></tr>
+        <tr><th class="n sep">Forecast</th><th class="n">Elia</th><th class="n">Ratio</th><th class="n sep">Forecast</th><th class="n">Elia</th><th class="n">Ratio</th><th class="n sep">Forecast</th><th class="n">Elia</th></tr></thead>
+        <tbody>${[...fc].reverse().map(d => { const a = fcE.get(d.key), e = el.get(d.key), r = k => (a && e?.[k] ? a[k] / e[k] : null);
+          return `<tr><td class="mono" style="white-space:nowrap">${fmtDay(d.key)}</td><td class="n sep">${f1(d.rmse)}</td><td class="n muted">${f1(e?.rmse)}</td><td class="n ${relClass(r("rmse"))}">${r("rmse") == null ? "–" : f3(r("rmse"))}</td><td class="n sep">${f1(d.winkler)}</td><td class="n muted">${f1(e?.winkler)}</td><td class="n ${relClass(r("winkler"))}">${r("winkler") == null ? "–" : f3(r("winkler"))}</td><td class="n sep ${covClass(d.coverage)}">${pct(d.coverage)}</td><td class="n muted">${pct(e?.coverage)}</td></tr>`; }).join("")}</tbody></table></div>
+      <p class="note">Ratio: the forecast's score divided by Elia's on the quarter-hours both cover; below 1 is better. Elia's forecast is available from the start of its archive only. Predico scores intraday over all 24 leads, not lead 0 alone.</p></div>
+    <div class="card"><div class="card-head"><div><h2>Predico ranking</h2></div></div>${off.length ? (() => {
+      const mo = off.map(r => r.day).sort().at(-1).slice(0, 7), rk = off.filter(r => r.day.startsWith(mo));
+      return `<div class="kpis">${[["deterministic", "RMSE"], ["probabilistic", "Winkler"]].map(([t, l]) => { const rs = rk.filter(r => r.track === t), z = rs.at(-1); return rs.length ? kpi(`Average rank, ${l}`, f1(mean(rs.map(r => r.rank))), `${MON[+mo.slice(5) - 1]} ${mo.slice(0, 4)}, of ${Math.round(mean(rs.map(r => r.participants)))}`) + kpi(`Standing, ${l}`, z.standing == null ? "–" : `${z.standing}<span class="muted" style="font-size:14px"> / ${z.standing_of}</span>`) : ""; }).join("")}</div>`;
+    })() : `<p class="empty">No official intraday scores yet.</p>`}</div>`;
+  let range = "3";
+  const c = mount(root.querySelector("#id-chart"), (w, h) => new uPlot({
+    width: w, height: h, tzDate: tzUTC, legend: { show: false }, scales: { x: { time: true } },
+    cursor: { drag: { x: true, y: false }, points: { size: 6, width: 2, fill: css("--surface") }, bind: { dblclick: () => () => { setR(range); return null; } } },
+    series: [{}, { stroke: css("--accent"), width: 1, dash: [2, 3], points: { show: false } }, { stroke: css("--accent"), width: 1, dash: [2, 3], points: { show: false } },
+      line("Forecast", css("--sub"), { width: 4 }), line("Elia most recent", css("--tso"), { width: 1.5, dash: [8, 3, 2, 3] }), line("Observed", css("--obs"), { width: 2 })],
+    bands: [{ series: [2, 1], fill: css("--band") }],
+    axes: axes(`Solar (${unit})`),
+    plugins: [tooltip(seriesRows(fmtUTC))],
+  }, [x, D.q10, D.q90, D.q50, D.e50, D.obs], root.querySelector("#id-chart")), chartHeight);
+  c.keepX = true;
+  const setR = r => { range = r; const max = x[n - 1] + STEP; c.inst.setScale("x", { min: r === "all" ? x[0] : Math.max(x[0], max - +r * 86400), max }); };
+  setR(range);
+  onSeg(root, "id-r", setR);
 }
 
 function drawNav() {
@@ -1008,9 +1062,8 @@ function show() {
   const root = document.getElementById(`tab-${tab}`), key = `${sel.c}/${sel.v}`;
   if (root.dataset.key === key) return;
   root.dataset.key = key;
-  if (mk().intraday && (tab === "live" || tab === "backtest")) return intradaySoon(root, tab);
   root.innerHTML = `<p class="empty">Loading…</p>`;
-  TABS[tab](root).catch(e => { root.innerHTML = `<div class="card"><p class="empty">Could not load this tab: ${esc(e.message)}</p></div>`; console.error(e); });
+  (mk().intraday && (tab === "live" || tab === "backtest") ? renderIntraday(root, tab) : TABS[tab](root)).catch(e => { root.innerHTML = `<div class="card"><p class="empty">Could not load this tab: ${esc(e.message)}</p></div>`; console.error(e); });
 }
 addEventListener("hashchange", show);
 (document.fonts?.ready ?? Promise.resolve()).then(show);

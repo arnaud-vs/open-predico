@@ -130,8 +130,11 @@ HF Space `open-predico/dashboard`: static `index.html` + `app.js` (uPlot) over J
 by `dashboard/build.py`; pushed hourly by GitHub Actions and after each publish by Modal (data
 only). Tabs per country and variable; sections Backtest (leaderboard normalised to slot
 climatology, win rates, errors by month/hour, day viewer), Target data, Input features (ESIOS
-catalog for Spain; groups.toml columns, weather points and run timeline elsewhere), Live.
-No input values or other forecasters' data are shown.
+catalog for Spain; groups.toml columns, weather points and run timeline elsewhere), Live
+(month scores against the TSO or else climatology, plus Predico's anonymous Median forecast and
+Best forecaster; Predico ranking and standing; submission calendar), Belgian intraday (lead-0
+forecast vs Elia's most recent forecast at the same gate, from `archive/elia_mr`; intraday
+backtest table), Stats (repo traffic). No input values or individual forecasters' data are shown.
 
 ## Adding a target
 

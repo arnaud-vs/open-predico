@@ -26,7 +26,7 @@ from openpredico.data.benchmark import load as load_benchmark
 from openpredico.data.catalog import CALENDAR
 from openpredico.data.groups import load_groups
 from openpredico.data.hf import ORG, download
-from openpredico.data.weather import openmeteo
+from openpredico.data.weather import openmeteo, weathernext
 from openpredico.evaluation.metrics import daily_scores
 
 HERE = Path(__file__).parent
@@ -279,11 +279,19 @@ def geo(out: Path) -> None:
         for a in sorted(areas):
             points, w = openmeteo.POINTS[a], openmeteo.WEIGHTS.get(a)
             w = w or [1] * len(points)
-            run = run_label(a)
+            fresh = load_targets()[next(iter(shorts))].get("fresh_weather", False)
+            m = openmeteo.AREA_MODEL.get(a, openmeteo.MODEL)
+            run = RUNS.get(m, m) if fresh else run_label(a)  # fresh: the latest run, any hour
             shares = [[p[0], p[1], round(x / sum(w), 4)] for p, x in zip(points, w, strict=True)]
             entry = sets.setdefault(
                 tuple(points),
-                {"areas": [], "runs": [], "weighted": a in openmeteo.WEIGHTS, "points": shares},
+                {
+                    "areas": [],
+                    "runs": [],
+                    "weighted": a in openmeteo.WEIGHTS,
+                    "fresh": fresh,
+                    "points": shares,
+                },
             )
             entry["areas"].append(a)
             entry["runs"].append(run)
@@ -301,6 +309,20 @@ def geo(out: Path) -> None:
 SUBMIT_BEFORE_GATE = pd.Timedelta("45min")
 
 
+def freshest_run(at: pd.Timestamp, cycle: int, latency: pd.Timedelta) -> pd.Timestamp:
+    """The latest init (every `cycle` seconds from 00 UTC) on the API by `at`."""
+    return (at.tz_convert("UTC") - latency).floor(f"{cycle}s")
+
+
+def run_row(name: str, cycle: int, latency: pd.Timedelta, used: pd.Timestamp) -> dict:
+    return {
+        "name": name,
+        "cycle": cycle,
+        "latency": int(latency.total_seconds()),
+        "used": secs(used),
+    }
+
+
 def weather(out: Path, now: pd.Timestamp) -> None:
     """Per market with Open-Meteo inputs, for today's D+1 session (D-1 = today, local): each
     weather model's archived runs (cycle, latency), the run we read, and origin, submit and gate
@@ -313,29 +335,86 @@ def weather(out: Path, now: pd.Timestamp) -> None:
         t = load_targets()[next(iter(shorts))]
         today = now.tz_convert(t["timezone"]).normalize()
         origin, gate = (today + pd.Timedelta(f"{t[k]}:00") for k in ("origin", "gate"))
+        submit = gate - SUBMIT_BEFORE_GATE
         models = {}
         for a in sorted(areas):
             model = openmeteo.AREA_MODEL.get(a, openmeteo.MODEL)
-            used = openmeteo.run_time(today + pd.DateOffset(days=1), a)  # for target day D+1
-            models.setdefault(
-                model,
-                {
-                    "name": RUNS.get(model, model),
-                    "cycle": openmeteo.CYCLE[model] * 3600,
-                    "latency": int(openmeteo.LATENCY[model].total_seconds()),
-                    "used": secs(used),
-                },
+            cycle, latency = openmeteo.CYCLE[model] * 3600, openmeteo.LATENCY[model]
+            # fresh_weather: the latest run on the API at the live run, else the fixed D-1 run
+            used = (
+                freshest_run(submit, cycle, latency)
+                if t.get("fresh_weather")
+                else openmeteo.run_time(today + pd.DateOffset(days=1), a)
             )
+            models.setdefault(model, run_row(RUNS.get(model, model), cycle, latency, used))
+        if any(g.endswith("_wn3") for g in t["groups"]):  # WeatherNext 3: always the freshest
+            cycle, latency = int(weathernext.CYCLE.total_seconds()), weathernext.LATENCY
+            used = freshest_run(submit, cycle, latency)
+            models["wn3"] = run_row("WeatherNext 3", cycle, latency, used)
         data[market] = {
             "day": f"{today:%Y-%m-%d}",
             "origin": secs(origin),
-            "submit": secs(gate - SUBMIT_BEFORE_GATE),
+            "submit": secs(submit),
             "gate": secs(gate),
             "day_start": secs(today),
             "day_end": secs(today + pd.DateOffset(days=1)),
             "models": list(models.values()),
         }
     write(out, "weather.json", data)
+
+
+def elia_most_recent(lo: pd.Timestamp, hi: pd.Timestamp) -> pd.DataFrame:
+    """Elia's most recent forecast as it stood at each quarter-hour's hourly gate (the latest
+    snapshot fetched before it), from the public archive benchmark/archive/elia_mr/."""
+    files = HfApi().list_repo_files(f"{ORG}/benchmark", repo_type="dataset")
+    days = [f"{d:%Y-%m-%d}" for d in pd.date_range(lo.normalize() - pd.Timedelta(days=2), hi)]
+    names = [f"archive/elia_mr/{d}.parquet" for d in days]
+    snaps = [download("benchmark", f) for f in names if f in files]
+    if not snaps:
+        return pd.DataFrame(columns=["e10", "e50", "e90"])
+    df = pd.concat(snaps)
+    df = df[df.fetched < df.index.floor("h")].sort_values("fetched", kind="stable")
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    cols = {"mostrecentconfidence10": "e10", "mostrecentforecast": "e50"}
+    return df.rename(columns=cols | {"mostrecentconfidence90": "e90"})[["e10", "e50", "e90"]]
+
+
+def intraday(out: Path) -> None:
+    """Per intraday target: the published freshest forecast at lead 0 (live intraday/), Elia's
+    most recent forecast at the same gate, and the intraday backtest scores in results/."""
+    data = {}
+    for name, t in load_targets().items():
+        if not t.get("intraday") or name not in SHORT:
+            continue
+        entry = {"backtest": intraday_backtest(name)}
+        try:
+            df = download("live", f"intraday/{name}.parquet")
+        except Exception:  # not published yet
+            df = None
+        if df is not None and not df.empty:
+            grid = pd.date_range(df.index.min(), df.index.max(), freq=STEP)
+            df = df.reindex(grid).join(elia_most_recent(grid[0], grid[-1]))
+            cols = ["q10", "q50", "q90", "obs", "e10", "e50", "e90"]
+            entry |= {"start": secs(grid[0]), **{c: arr(df[c]) for c in cols}}
+        data[SHORT[name]] = entry
+    write(out, "intraday.json", data)
+
+
+def intraday_backtest(name: str) -> list[dict]:
+    """Mean daily scores of each intraday backtest config in results/<target>/intraday/."""
+    rows = []
+    for f in sorted((HERE.parent / "results" / name / "intraday").glob("*.csv")):
+        df = pd.read_csv(f)
+        rows.append(
+            {
+                "config": f.stem,
+                "days": len(df),
+                "from": df.day.min(),
+                "to": df.day.max(),
+                **{m: round(float(df[m].mean()), 3) for m in ("rmse", "winkler", "coverage")},
+            }
+        )
+    return rows
 
 
 def repo_stats(out: Path) -> None:
@@ -514,7 +593,9 @@ def main() -> None:
     weather(a.out, pd.Timestamp.now(tz="UTC"))
     live(a.out, a.demo_live)
     repo_stats(a.out)
+    intraday(a.out)
     meta |= {
+        "origin": {SHORT[n]: t["origin"] for n, t in load_targets().items() if n in SHORT},
         "generated": pd.Timestamp.now(tz="UTC").isoformat(timespec="minutes"),
         "baseline": BASELINE,
         "live_config": LIVE_CONFIG,
