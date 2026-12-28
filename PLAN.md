@@ -58,7 +58,13 @@ model matches; `members` lists the averaged models.
 - **Products:** `dayahead` (origin per target, e.g. 14:00 D-1 Madrid, 09:00 Belgium; scored on D)
   and `intraday` (origin `<N>h`: a gate every N h, origin 45 min before it as live, scored on the
   next 24 h, all leads pooled per day as Predico does; weather from the run archive, freshest
-  Open-Meteo run, WN3 on its D-1 run). D+N: one more wrapper when Elia's rules are known.
+  Open-Meteo run, WN3 on its D-1 run). `dn` (Belgium, 2026-12-28): from the D+1 origin on
+  session day S, the local days S+2..S+11 (Predico's D+N league ranks D+2..D+10, from Jan 2027;
+  D+11 is Ricardo's buffer), a row per day and `horizon`; weather only from the long-run archive
+  (runs.LONG: IFS, AIFS, GFS, GEM 00/12 UTC runs, read 15 days), the run out at the origin, never
+  the D-1 run (lookahead). A separate product with its own live config later (D+1 keeps its
+  short-range models); live HORIZON_DAYS 10 -> 11 then. Elia's week-ahead (ods032) then D+10
+  (ods209/210) forecast is a reference only (`tso_dn`): one vintage per time, lead unknown.
 - **Test periods:** D+1 2025-11-01 to 2026-10-31, one year, no validation split (Belgium was to
   10-25 until 2026-12-25; its weather ablations and t0gamma_cov_ctx90 keep that span: their group
   sets weren't recorded). Intraday Belgium 2026-04-09 to 2026-12-24 (run archive from 04-02).
@@ -148,8 +154,10 @@ rule (AGENTS.md > Workflows).
 
 1. Review live performance so far (all targets, vs the references and Predico's ranking).
 2. Check the dashboard (backtest products per target, intraday).
-3. Elia D+N (paid from January 2026 challenges): Predico's rules, D+10 inside the 240 h cut at the
-   23:15 run, weather runs to 360 h (WN3 00/12 UTC), a `dayahead`-like wrapper per lead day.
+3. Elia D+N (league from January 2027): product `dn` built; backfill the long-run archives
+   (IFS from 2025-08, AIFS/GFS from 2026-04-02, GEM from 2026-05-28; the Professional key
+   returns 403 on the Single Runs API, the free tier serves history but 10k calls/day), then the
+   `belgium_dn` experiments.
 4. Belgium: D+1 backtest with AROME (benchmark v7 starts 2026-04-01); Elia most-recent forecast
    as an intraday covariate once enough vintages exist; intraday model configs in the new backtest.
 5. Spain: apply the bid mid-price fill; ablate 10249. Germany: other TSFMs, ensembles.
