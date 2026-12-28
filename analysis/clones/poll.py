@@ -6,8 +6,8 @@ this repo with "Administration: read-only", from $CLONE_TOKEN or the macOS keych
 
     security add-generic-password -a "$USER" -s open-predico-clones -w   # prompts for it
 
-Runs daily in .github/workflows/clones.yml with --hf: the CSVs live in the private HF dataset
-open-predico/repo-stats (created on first run), downloaded before and uploaded after.
+Runs daily in .github/workflows/clones.yml with --hf: the CSVs live in the public HF dataset
+open-predico/repo-stats, downloaded before and uploaded after; the dashboard's Stats tab reads it.
 """
 
 import csv
@@ -49,7 +49,8 @@ def main(hf=False):
         from huggingface_hub import HfApi, hf_hub_download
 
         api = HfApi()
-        api.create_repo(HF_REPO, repo_type="dataset", private=True, exist_ok=True)
+        api.create_repo(HF_REPO, repo_type="dataset", exist_ok=True)
+        api.update_repo_settings(HF_REPO, private=False, repo_type="dataset")
     for kind in KINDS:
         path = HERE / f"{kind}.csv"
         if hf and api.file_exists(HF_REPO, path.name, repo_type="dataset"):
