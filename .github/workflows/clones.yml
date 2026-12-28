@@ -1,6 +1,6 @@
 name: clones
 
-# Appends GitHub's daily clone counts (only 14 days kept by GitHub) to the private HF dataset
+# Appends GitHub's daily clone and page-view counts (only 14 days kept by GitHub) to the private HF dataset
 # open-predico/repo-stats. CLONE_TOKEN: fine-grained, this repo, Administration read-only.
 on:
   schedule:
