@@ -769,6 +769,30 @@ async function renderTarget(root) {
 }
 
 // --- Input features ----------------------------------------------------------------------
+// GitHub traffic of the repo (build.py repo_stats): daily page views and clones.
+async function renderStats(root) {
+  const s = await json("stats.json");
+  if (!s.available) { root.innerHTML = `<div class="card"><p class="empty">Repository stats are not available yet.</p></div>`; return; }
+  const sum = (a, n = a.length) => a.slice(-n).reduce((x, y) => x + y, 0), int = v => v.toLocaleString("en-GB");
+  const first = fmtUTC(s.x[0]).split(",")[0];
+  root.innerHTML = `
+    <div class="head"><div><h1>Repository stats</h1><p class="lede">Daily page views and clones of the <a href="https://github.com/arnaud-vs/open-predico" target="_blank" rel="noopener">GitHub repo</a> since ${first}, as GitHub's traffic API reports them (it keeps 14 days; a daily job stores them in <span class="mono">open-predico/repo-stats</span>). Unique counts are per day, so they are not summed over days.</p></div></div>
+    <div class="kpis">${kpi("Page views", int(sum(s.views)), `${int(sum(s.views, 14))} in the last 14 days`)}${kpi("Clones", int(sum(s.clones)), `${int(sum(s.clones, 14))} in the last 14 days`)}${kpi("Days recorded", int(s.x.length))}</div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><div><h2>Page views</h2><p class="sub">Per UTC day: views and unique visitors.</p></div></div><div class="chart" id="st-v"></div></div>
+      <div class="card"><div class="card-head"><div><h2>Clones</h2><p class="sub">Per UTC day: clones and unique cloners.</p></div></div><div class="chart" id="st-c"></div></div>
+    </div>`;
+  const draw = (id, k, name, uname) => mount(root.querySelector(id), (w, h) => new uPlot({
+    width: w, height: h, tzDate: tzUTC, legend: { show: false }, scales: { x: { time: true } },
+    cursor: { points: { size: 6, width: 2, fill: css("--surface") } },
+    series: [{}, { ...line(name, css("--accent-ink")), points: { show: true, size: 4 } }, { ...line(uname, css("--ink-soft"), { dash: [4, 3], width: 1.5 }), points: { show: true, size: 3 } }],
+    axes: axes("per day"),
+    plugins: [tooltip(seriesRows(d => fmtUTC(d).split(",")[0]))],
+  }, [s.x, s[k], s[`${k}_u`]], root.querySelector(id)), 280);
+  draw("#st-v", "views", "Views", "Unique visitors");
+  draw("#st-c", "clones", "Clones", "Unique cloners");
+}
+
 async function renderInputs(root) {
   const cat = await json("catalog.json"), used = await liveFeatures(mk());
   const groups = new Set(cat.flatMap(r => (r.group ? r.group.split(", ") : [])));
@@ -941,7 +965,7 @@ const COUNTRIES = [
       { id: "solar-intraday", name: "Solar intraday", resource: "belgium_solar_opendata_elia", intraday: true, gateLocal: "every hour, intraday" },
     ] },
 ];
-const TABS = { live: renderLive, backtest: renderBacktest, target: renderTarget, inputs: root => (mk().catalog ? renderInputs : renderFeatures)(root) };
+const TABS = { live: renderLive, backtest: renderBacktest, target: renderTarget, inputs: root => (mk().catalog ? renderInputs : renderFeatures)(root), stats: renderStats };
 const TAB_NAMES = { live: "Live", backtest: "Backtest", target: "Target data", inputs: "Input features" };
 const saved = (() => { try { return JSON.parse(localStorage.getItem("sel")) ?? {}; } catch { return {}; } })();
 let sel = { c: "es", v: "energy", tab: "live" };
@@ -952,7 +976,7 @@ function parseHash() {
   if (TABS[a]) return { ...sel, ...saved, tab: a };  // old links: #live, #backtest, ...
   const C = COUNTRIES.find(x => x.id === a) ?? COUNTRIES.find(x => x.id === saved.c) ?? COUNTRIES[0];
   const V = C.vars.find(x => x.id === b) ?? C.vars.find(x => x.id === saved.v) ?? C.vars[0];
-  return { c: C.id, v: V.id, tab: TABS[c] ? c : TABS[saved.tab] ? saved.tab : "live" };
+  return { c: C.id, v: V.id, tab: TAB_NAMES[c] ? c : TAB_NAMES[saved.tab] ? saved.tab : "live" };
 }
 const href = (c, v, tab) => `#${c}/${v}/${tab}`;
 
@@ -968,9 +992,10 @@ function intradaySoon(root, tab) {
 }
 
 function drawNav() {
-  const C = COUNTRIES.find(x => x.id === sel.c);
-  document.getElementById("countries").innerHTML = COUNTRIES.map(c => `<a href="${href(c.id, c.id === sel.c ? sel.v : c.vars[0].id, sel.tab)}"${c.id === sel.c ? ' aria-current="page"' : ""}>${esc(c.name)}</a>`).join("");
-  document.getElementById("vars").innerHTML = C.vars.map(v => `<a class="chip" href="${href(C.id, v.id, sel.tab)}"${v.id === sel.v ? ' aria-current="page"' : ""}>${esc(v.name)}</a>`).join("");
+  const C = COUNTRIES.find(x => x.id === sel.c), t = TAB_NAMES[sel.tab] ? sel.tab : "live";  // stats: not per country
+  document.querySelector('.links a[href="#stats"]')?.toggleAttribute("aria-current", sel.tab === "stats");
+  document.getElementById("countries").innerHTML = COUNTRIES.map(c => `<a href="${href(c.id, c.id === sel.c ? sel.v : c.vars[0].id, t)}"${c.id === sel.c && sel.tab !== "stats" ? ' aria-current="page"' : ""}>${esc(c.name)}</a>`).join("");
+  document.getElementById("vars").innerHTML = sel.tab === "stats" ? "" : C.vars.map(v => `<a class="chip" href="${href(C.id, v.id, t)}"${v.id === sel.v ? ' aria-current="page"' : ""}>${esc(v.name)}</a>`).join("");
   document.getElementById("sections").innerHTML = Object.entries(TAB_NAMES).map(([k, l]) => `<a href="${href(sel.c, sel.v, k)}"${k === sel.tab ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("");
 }
 

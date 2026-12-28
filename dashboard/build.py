@@ -336,6 +336,34 @@ def weather(out: Path, now: pd.Timestamp) -> None:
     write(out, "weather.json", data)
 
 
+def repo_stats(out: Path) -> None:
+    """GitHub's daily clones and page views (analysis/clones/poll.py) from the public HF
+    dataset `repo-stats`: stats.json, days without a row = 0."""
+    try:
+        kinds = {
+            k: pd.read_csv(download_csv("repo-stats", f"{k}.csv"), index_col="date")
+            for k in ("clones", "views")
+        }
+    except Exception as e:  # dataset not public yet: the tab says so
+        print(f"repo stats skipped: {e}")
+        return write(out, "stats.json", {"available": False})
+    days = pd.date_range(
+        min(df.index.min() for df in kinds.values()), max(df.index.max() for df in kinds.values())
+    )
+    data = {"available": True, "x": [secs(d.tz_localize("UTC")) for d in days]}
+    for k, df in kinds.items():
+        df = df.set_axis(pd.to_datetime(df.index)).reindex(days, fill_value=0)
+        data[k], data[f"{k}_u"] = (
+            df["count"].astype(int).tolist(),
+            df["uniques"].astype(int).tolist(),
+        )
+    write(out, "stats.json", data)
+
+
+def download_csv(repo: str, path: str) -> str:
+    return HfApi().hf_hub_download(f"{ORG}/{repo}", path, repo_type="dataset")
+
+
 def live_frames(demo: bool) -> tuple[dict[str, pd.DataFrame], pd.DataFrame | None]:
     """Published live forecasts per short target name, and the runs table (None if absent)."""
     if not demo:
@@ -483,6 +511,7 @@ def main() -> None:
     geo(a.out)
     weather(a.out, pd.Timestamp.now(tz="UTC"))
     live(a.out, a.demo_live)
+    repo_stats(a.out)
     meta |= {
         "generated": pd.Timestamp.now(tz="UTC").isoformat(timespec="minutes"),
         "baseline": BASELINE,
