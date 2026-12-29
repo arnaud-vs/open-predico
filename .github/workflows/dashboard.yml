@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: prod  # build with the deployed code, like Modal's publish
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
       - name: Benchmark dataset revision

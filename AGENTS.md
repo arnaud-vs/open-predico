@@ -45,6 +45,11 @@ uv run --with modal modal run src/openpredico/evaluation/modal_app.py --experime
 uv run python -m openpredico.evaluation.results <config> [--product intraday] --from predictions
 ```
 
+Branches: `main` collects work; `prod` is what runs on Modal (and builds the dashboard). Deploy
+only from `prod`: dry run from `main`, then `git checkout prod && git merge main && git push`,
+then deploy from a `prod` checkout (`git worktree add ../op-prod prod`). Hotfix: commit on `prod`,
+merge `prod` back into `main`.
+
 Live (maintainer's OK first; credentials only via the maintainer's shell): dry run
 `modal run src/openpredico/live/submission/modal_app.py::dry_run --only <target>`, then
 `modal deploy` of that one file. Each `live/*/modal_app.py` is its own app; deploy only the one
