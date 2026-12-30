@@ -51,7 +51,8 @@ def main(dry_run: bool, only: list[str] | None = None) -> None:
                     print(f"{name}: D+N weather failed ({type(e).__name__}): climatology")
             fc, inputs = forecast(name, built[key], predict, now, dn_runs)
         validate(fc, now)
-        print(f"{name}: {len(fc)} steps {fc.index.min()} .. {fc.index.max()}")  # no values
+        models = fc.model.value_counts().to_dict() if "model" in fc else {}
+        print(f"{name}: {len(fc)} steps {fc.index.min()} .. {fc.index.max()} {models}")  # no values
         if dry_run:
             continue
         # Predico first: an HF outage (429 on 2026-11-08) must not block the submission.
