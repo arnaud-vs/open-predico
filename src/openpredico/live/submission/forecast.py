@@ -1,5 +1,5 @@
 """Live forecast of one target: the D+1 model (the target's groups as covariates, 90-day context;
-intraday targets from now) plus slot-climatology D+2..D+10, cut exactly as in the backtest.
+intraday targets from now) plus slot-climatology D+2..D+11, cut exactly as in the backtest.
 
 `members` in targets.toml picks the live models (MEMBERS, default t0); their quantiles are
 averaged. Belgium runs Chronos-3.
@@ -26,13 +26,16 @@ MEMBERS = {  # Apache-2.0 all; Chronos-3 runs through the Chronos-2 adapter (sam
     "chronos3": (chronos, "amazon/chronos-3"),
 }
 
-HORIZON_DAYS = 10
+# Predico's nightly D+N session (23:00-00:00 Brussels, from 2027-01-01) closing on day G asks for
+# G+2..G+10, ~265 h from the session; uploads reach 360 h. 11 days from the next day covers it.
+HORIZON_DAYS = 11
+MAX_AHEAD = pd.Timedelta(hours=360)  # Predico's continuous-forecast limit (docs, 2026-12)
 
 
 def forecast(
     target: str, frames: dict[str, pd.DataFrame], predict: Callable, now: pd.Timestamp
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(forecast D+1..D+10 within 240 h, exact model inputs). Same cut as the backtest.
+    """(forecast D+1..D+11 within MAX_AHEAD, exact model inputs). Same cut as the backtest.
 
     `intraday` targets (hourly challenges) are forecast from now: the D+1 model covers the rest of
     today and D+1, climatology the days after.
@@ -64,15 +67,14 @@ def forecast(
         d1 = d1[d1.index > now]
     else:
         d1 = predict(past, future, days[:1])
-    rest = slot_climatology(past.iloc[:, 0], days[1:], tz=tz)  # D+2..D+10: unpaid fallback
+    rest = slot_climatology(past.iloc[:, 0], days[1:], tz=tz)  # D+2..D+11: fallback
     fc = clip(
         pd.concat(
             [d1.assign(model=t.get("live_config", LIVE_CONFIG)), rest.assign(model=FALLBACK)]
         ),
         t,
     )
-    # Predico accepts at most 240 h ahead, so the tail of D+10 is cut
-    return fc[fc.index <= now + pd.Timedelta(hours=240)], pd.concat([past, future], axis=1)
+    return fc[fc.index <= now + MAX_AHEAD], pd.concat([past, future], axis=1)
 
 
 def predictor(members: list[str], loaded: dict) -> Callable:
@@ -89,7 +91,5 @@ def predictor(members: list[str], loaded: dict) -> Callable:
 def validate(fc: pd.DataFrame, now: pd.Timestamp) -> None:
     assert fc.notna().all().all(), "NaN in forecast"
     assert (fc.q10 <= fc.q50).all() and (fc.q50 <= fc.q90).all(), "quantiles cross"
-    assert fc.index.min() > now and fc.index.max() - now <= pd.Timedelta(hours=240), (
-        "outside horizon"
-    )
+    assert fc.index.min() > now and fc.index.max() - now <= MAX_AHEAD, "outside horizon"
     assert (fc.index.to_series().diff().dropna() == pd.Timedelta("15min")).all(), "grid has gaps"
