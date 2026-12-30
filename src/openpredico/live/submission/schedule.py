@@ -21,6 +21,12 @@ def d1_session(t: dict, now: pd.Timestamp) -> bool:
     return gate - pd.Timedelta("1h") <= local < gate
 
 
+def dn_session(t: dict, now: pd.Timestamp) -> bool:
+    """Whether Predico's nightly D+N session (23:00-00:00 local, gate at midnight; asks for the
+    days G+2..G+10 of the gate's day G) is open now, for targets with a `dn_config`."""
+    return "dn_config" in t and now.tz_convert(t["timezone"]).hour == 23
+
+
 def in_session(now: pd.Timestamp) -> list[str]:
     """Targets to forecast now: those in their D+1 session, and `intraday` ones always (Predico
     opens one of their challenges every hour, gate at the next full hour)."""

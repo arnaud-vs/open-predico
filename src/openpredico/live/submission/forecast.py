@@ -1,5 +1,6 @@
 """Live forecast of one target: the D+1 model (the target's groups as covariates, 90-day context;
-intraday targets from now) plus slot-climatology D+2..D+11, cut exactly as in the backtest.
+intraday targets from now) plus slot-climatology D+2..D+11, cut exactly as in the backtest. In the
+nightly D+N session (schedule.dn_session) D+2..D+11 come from `dn_forecast` instead.
 
 `members` in targets.toml picks the live models (MEMBERS, default t0); their quantiles are
 averaged. Belgium runs Chronos-3.
@@ -7,10 +8,13 @@ averaged. Belgium runs Chronos-3.
 
 from collections.abc import Callable
 
+import numpy as np
 import pandas as pd
 
 from openpredico.config import CONTEXT_DAYS, LIVE_CONFIG, live_targets
 from openpredico.data.benchmark import CATEGORICAL, features
+from openpredico.data.groups import load_groups
+from openpredico.data.weather import runs as weather_runs
 from openpredico.evaluation.backtest import clip, cut_past
 from openpredico.models.baselines import slot_climatology
 from openpredico.models.ensemble import mean
@@ -33,12 +37,17 @@ MAX_AHEAD = pd.Timedelta(hours=360)  # Predico's continuous-forecast limit (docs
 
 
 def forecast(
-    target: str, frames: dict[str, pd.DataFrame], predict: Callable, now: pd.Timestamp
+    target: str,
+    frames: dict[str, pd.DataFrame],
+    predict: Callable,
+    now: pd.Timestamp,
+    dn_runs: dict[str, pd.DataFrame] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """(forecast D+1..D+11 within MAX_AHEAD, exact model inputs). Same cut as the backtest.
 
     `intraday` targets (hourly challenges) are forecast from now: the D+1 model covers the rest of
-    today and D+1, climatology the days after.
+    today and D+1, climatology the days after. `dn_runs` (the long-run archives, D+N session):
+    D+2..D+11 from `dn_forecast` instead, climatology if it can't run.
     """
     t = live_targets()[target]
     tz = t["timezone"]
@@ -67,14 +76,43 @@ def forecast(
         d1 = d1[d1.index > now]
     else:
         d1 = predict(past, future, days[:1])
-    rest = slot_climatology(past.iloc[:, 0], days[1:], tz=tz)  # D+2..D+11: fallback
-    fc = clip(
-        pd.concat(
-            [d1.assign(model=t.get("live_config", LIVE_CONFIG)), rest.assign(model=FALLBACK)]
-        ),
-        t,
-    )
+    dn = dn_forecast(t, past.iloc[:, [0]], dn_runs, days[1:], predict, now) if dn_runs else None
+    if dn is None:
+        rest = slot_climatology(past.iloc[:, 0], days[1:], tz=tz).assign(model=FALLBACK)
+    else:
+        rest, dn_inputs = dn
+        future = pd.concat([future, dn_inputs], axis=1)
+    fc = clip(pd.concat([d1.assign(model=t.get("live_config", LIVE_CONFIG)), rest]), t)
     return fc[fc.index <= now + MAX_AHEAD], pd.concat([past, future], axis=1)
+
+
+def dn_forecast(
+    t: dict, y: pd.DataFrame, runs: dict[str, pd.DataFrame], days, predict, now: pd.Timestamp
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    """(`days` (D+2..D+11) from `predict` on the target's `dn_groups`, those inputs), or None
+    (climatology). Weather as the dn backtest (evaluation/experiment.py `dn_run`): the long runs'
+    `freshest` over the context, the run out now ahead, never the D-1 run. A column no run
+    reaches ahead is left out; partial ones keep their NaN (GEM ends at 10 days), which
+    Chronos masks. ponytail: NaN would need dropping for a member that can't take it (t0)."""
+    try:
+        cols = [c for g in t["dn_groups"] for c in load_groups()[g]]
+        stop = (days[-1] + pd.DateOffset(days=1)).tz_convert("UTC")
+        idx = pd.date_range(y.index[0], stop, freq="15min", inclusive="left")
+        empty = pd.DataFrame(np.nan, index=idx, columns=cols, dtype="float32")
+        weather = weather_runs.overlay(empty, runs, now, t["timezone"])
+        ahead = weather[weather.index >= days[0].tz_convert("UTC")]
+        if dead := [c for c in cols if ahead[c].isna().all()]:
+            print(f"D+N: left out, no run reaches ahead: {dead}")  # names only
+            weather = weather.drop(columns=dead)
+        if weather.empty or weather.columns.empty:
+            print("D+N: no long run: climatology")
+            return None
+        fc = predict(y, weather, days)
+        fc = fc[fc.index >= days[0].tz_convert("UTC")]
+        return fc.assign(model=t["dn_config"]), weather
+    except Exception as e:  # noqa: BLE001  never cost the submission: climatology instead
+        print(f"D+N: {type(e).__name__}: climatology")
+        return None
 
 
 def predictor(members: list[str], loaded: dict) -> Callable:

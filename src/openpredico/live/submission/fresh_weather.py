@@ -15,7 +15,17 @@ from huggingface_hub.errors import RemoteEntryNotFoundError
 
 from openpredico.data import hf
 from openpredico.data.weather import openmeteo, weathernext
-from openpredico.data.weather.runs import ARCHIVE, AREAS, VARS, latency, overlay, sources
+from openpredico.data.weather.runs import (
+    ARCHIVE,
+    AREAS,
+    DN_DAYS,
+    LONG,
+    LONG_CYCLE,
+    VARS,
+    latency,
+    overlay,
+    sources,
+)
 
 CATCH_UP = pd.Timedelta(days=14)  # oldest run `update` still fetches
 
@@ -28,7 +38,9 @@ def update(area: str, now: pd.Timestamp) -> tuple[pd.DataFrame, bool]:
         runs = pd.DataFrame()
     wn3 = area in weathernext.AREAS
     model = openmeteo.AREA_MODEL.get(area, openmeteo.MODEL)
+    long = area in LONG  # D+N: 00/12 UTC runs read to DN_DAYS
     cycle = weathernext.CYCLE if wn3 else pd.Timedelta(hours=openmeteo.CYCLE[model])
+    cycle, days = (LONG_CYCLE, DN_DAYS) if long else (cycle, 3)
     latest = (now - latency(area)).floor(cycle)
     first = latest - CATCH_UP
     if not runs.empty:
@@ -42,7 +54,7 @@ def update(area: str, now: pd.Timestamp) -> tuple[pd.DataFrame, bool]:
     new = []
     for run in todo:
         try:
-            df = got[run] if wn3 else openmeteo.fetch_run(run, area, minutely=True)
+            df = got[run] if wn3 else openmeteo.fetch_run(run, area, days, minutely=True)
         except requests.HTTPError as e:
             if e.response is None or e.response.status_code != 400:
                 raise
@@ -56,6 +68,19 @@ def update(area: str, now: pd.Timestamp) -> tuple[pd.DataFrame, bool]:
     if not new:
         return runs, False
     return pd.concat([runs, *new]).sort_index(), True
+
+
+def update_long(now: pd.Timestamp, save: bool) -> dict[str, pd.DataFrame]:
+    """The D+N run archives (runs.LONG) with every run out by `now` added; `save` writes the
+    extended ones (one commit). Never a D-1 fallback: forecast.dn_forecast reads `freshest`."""
+    runs, changed = {}, {}
+    for area in LONG:
+        runs[area], added = update(area, now)
+        if added:
+            changed[ARCHIVE.format(area)] = runs[area]
+    if save and changed:
+        hf.upload_many(changed, hf.PRIVATE, f"D+N weather runs through {now:%Y-%m-%d %H:%M}Z")
+    return runs
 
 
 def apply(frames: dict[str, pd.DataFrame], now: pd.Timestamp, save: bool) -> None:

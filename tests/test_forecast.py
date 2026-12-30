@@ -154,3 +154,49 @@ def test_wn3_archive_is_private_and_a_bigquery_failure_drops_it(monkeypatch):
     fc, _ = forecast(name, frames, _intraday_predict(seen), now)
     validate(fc, now)
     assert seen["future"] == []  # WN3 missing on D+1: left out, the run still submits
+
+
+def test_dn_session_splices_the_long_run_model_after_d1():
+    from openpredico.config import live_targets
+    from openpredico.live.submission.schedule import dn_session
+
+    name = "belgium_solar_opendata_elia"
+    t = live_targets()[name]
+    now = pd.Timestamp("2026-11-14 22:15", tz="UTC")  # 23:15 Brussels: nightly D+N session
+    assert dn_session(t, now) and not dn_session(t, now - pd.Timedelta("1h"))
+    idx = pd.date_range("2026-08-01", "2026-11-26", freq="15min", tz="UTC", inclusive="left")
+    frames = {"target_elia": pd.DataFrame({"solar_be": 5.0}, index=idx)}
+    run = pd.Timestamp("2026-11-14 12:00", tz="UTC")  # IFS 12 UTC: out 19:10 UTC
+    times = pd.date_range("2026-08-01", "2026-11-29", freq="15min", tz="UTC")
+    ifs = pd.DataFrame(
+        1.0,
+        columns=[
+            "shortwave_radiation",
+            "direct_radiation",
+            "diffuse_radiation",
+            "cloud_cover",
+            "temperature_2m",
+        ],
+        index=pd.MultiIndex.from_product([[run], times], names=["run", "time"]),
+    )
+    late = ifs + 1.0  # 18 UTC run: not out at now, must not be read (lookahead)
+    late.index = pd.MultiIndex.from_product(
+        [[run + pd.Timedelta("6h")], times], names=["run", "time"]
+    )
+    seen = []
+
+    def predict(past, future, days, start=None):
+        seen.append(list(future.columns))
+        lo = days[0].tz_convert("UTC") if start is None else start
+        stop = (days[-1] + pd.Timedelta("1D")).tz_convert("UTC")
+        if start is None:
+            assert (future.loc[future.index >= lo] == 1.0).all().all()  # the 12 UTC run
+        grid = pd.date_range(lo, stop, freq="15min", inclusive="left")
+        return pd.DataFrame({"q10": 1.0, "q50": 2.0, "q90": 3.0}, index=grid[grid > now])
+
+    fc, _ = forecast(name, frames, predict, now, {"be_dn_ifs": pd.concat([ifs, late])})
+    validate(fc, now)
+    assert seen[1] == [c for c in seen[1] if c.endswith("_be_dn_ifs")] and len(seen[1]) == 5
+    assert (fc.loc[:"2026-11-15 22:45", "model"] == t["live_config"]).all()  # rest of today, D+1
+    assert (fc.loc["2026-11-15 23:00":, "model"] == t["dn_config"]).all()  # D+2..D+11
+    assert fc.index[-1] == pd.Timestamp("2026-11-25 22:45", tz="UTC")  # end of D+11 local

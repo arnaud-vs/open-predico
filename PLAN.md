@@ -63,7 +63,15 @@ model matches; `members` lists the averaged models.
   D+11 is Ricardo's buffer), a row per day and `horizon`; weather only from the long-run archive
   (runs.LONG: IFS, AIFS, GFS, GEM 00/12 UTC runs, read 15 days), the run out at the origin, never
   the D-1 run (lookahead). A separate product with its own live config later (D+1 keeps its
-  short-range models); live HORIZON_DAYS 10 -> 11 then. Elia's week-ahead (ods032) then D+10
+  short-range models). Live (2026-12-30, NOT backtested: accuracy to check with the
+  `belgium_dn` experiments): Predico's nightly D+N session (23:00-00:00 Brussels, gate on day G,
+  asks G+2..G+10, ~265 h ahead; uploads reach 360 h) counts from the night closing 2027-01-01.
+  Live forecasts 11 days (HORIZON_DAYS 11, 360 h cap); on the 23:15 tick (schedule.dn_session)
+  D+2..D+11 come from Chronos-3 on IFS+AIFS+GFS+GEM long runs (`dn_config`
+  chronos3_cov_dn_ctx90, `dn_groups`; forecast.dn_forecast, same `freshest` read as the dn
+  backtest; GEM's NaN beyond 10 days masked by Chronos); any failure falls back to climatology.
+  The DN archives are extended each D+N tick (fresh_weather.update_long), seeded with 00 UTC
+  runs (`--every 24h`) over ~100 days for the context. Elia's week-ahead (ods032) then D+10
   (ods209/210) forecast is a reference only (`tso_dn`): one vintage per time, lead unknown.
 - **Test periods:** D+1 2025-11-01 to 2026-10-31, one year, no validation split (Belgium was to
   10-25 until 2026-12-25; its weather ablations and t0gamma_cov_ctx90 keep that span: their group
@@ -154,7 +162,8 @@ rule (AGENTS.md > Workflows).
 
 1. Review live performance so far (all targets, vs the references and Predico's ranking).
 2. Check the dashboard (backtest products per target, intraday).
-3. Elia D+N (league from January 2027): product `dn` built; backfill the long-run archives
+3. Elia D+N (league from January 2027): live D+N model built (untested, see Backtest > dn);
+   backfill the long-run archives
    (IFS from 2025-08, AIFS/GFS from 2026-04-02, GEM from 2026-05-28; the Professional key
    returns 403 on the Single Runs API, the free tier serves history but 10k calls/day), then the
    `belgium_dn` experiments.

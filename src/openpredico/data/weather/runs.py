@@ -28,6 +28,7 @@ AREAS = ["be", "be_aifs", "be_d2", "be_knmi", "be_arome", "be_wn3"]  # freshened
 LONG = openmeteo.DN_AREAS  # freshened in the D+N backtest, no D-1 fallback
 LONG_CYCLE = pd.Timedelta(hours=12)  # 00 and 12 UTC runs
 DN_DAYS = 15  # forecast_days of a long run: its 12 UTC run of D-2 still reaches D+11
+HOURLY_CALLS = 4500  # backfill pace, under the free tier's 5000 calls/h (and 10k a day)
 MARGIN = pd.Timedelta("30min")  # safety margin after a run's usual landing time
 CONTEXT_LAG = pd.Timedelta("1h")  # a context step t reads the latest run out at t - 1 h
 ARCHIVE = "archive/runs/{}.parquet"
@@ -104,9 +105,10 @@ def overlay(df: pd.DataFrame, runs: dict[str, pd.DataFrame], now, tz: str = "") 
     return df
 
 
-def backfill(area: str, start: str, end: str) -> pd.DataFrame:
-    """The LONG area's archive with its 00/12 UTC runs in [start, end] added (missing runs
-    skipped, reported), uploaded to `hf.PRIVATE` ARCHIVE."""
+def backfill(area: str, start: str, end: str, every: str = "12h") -> pd.DataFrame:
+    """The LONG area's archive with its runs every `every` (00/12 UTC; "24h": 00 UTC only, enough
+    for a context) in [start, end] added (missing runs skipped, reported), uploaded to
+    `hf.PRIVATE` ARCHIVE. Paced under the free tier's 5000 calls/h (HOURLY_CALLS)."""
     from huggingface_hub.errors import RemoteEntryNotFoundError
 
     from openpredico.data import hf
@@ -116,7 +118,7 @@ def backfill(area: str, start: str, end: str) -> pd.DataFrame:
     except RemoteEntryNotFoundError:
         old = pd.DataFrame()
     have = set(old.index.get_level_values("run")) if not old.empty else set()
-    todo = [r for r in pd.date_range(start, end, freq=LONG_CYCLE, tz="UTC") if r not in have]
+    todo = [r for r in pd.date_range(start, end, freq=every, tz="UTC") if r not in have]
     new, missing = [], []
     for i, run in enumerate(todo):
         try:
@@ -128,7 +130,9 @@ def backfill(area: str, start: str, end: str) -> pd.DataFrame:
             continue
         df.index = pd.MultiIndex.from_product([[run], df.index], names=["run", "time"])
         new.append(df.astype("float32"))
-        time.sleep(openmeteo.PAUSE * len(openmeteo.POINTS[area]))  # rate limit
+        # Open-Meteo weighs a call by locations x days/14 (7 variables count once)
+        weight = len(openmeteo.POINTS[area]) * max(1, DN_DAYS / 14)
+        time.sleep(weight * 3600 / HOURLY_CALLS)  # ~8.5 s a run for 11 points
         if i % 50 == 49:
             print(f"{area}: {i + 1}/{len(todo)} runs")
     print(
@@ -151,5 +155,6 @@ if __name__ == "__main__":
     p.add_argument("area", choices=LONG)
     p.add_argument("start")
     p.add_argument("end")
+    p.add_argument("--every", default="12h", help='"24h": 00 UTC runs only')
     a = p.parse_args()
-    backfill(a.area, a.start, a.end)
+    backfill(a.area, a.start, a.end, a.every)

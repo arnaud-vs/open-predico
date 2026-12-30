@@ -120,3 +120,7 @@ intraday_test_period = ["2026-04-09", "2026-12-24"]
 tso = { q10 = "tso_q10_be", q50 = "tso_q50_be", q90 = "tso_q90_be" }
 # D+N reference (`--product dn`, model "tso"): Elia's week-ahead then D+10 forecast, one vintage
 tso_dn = { q10 = "tso_dn_q10_be", q50 = "tso_dn_q50_be", q90 = "tso_dn_q90_be" }
+# Live D+N (2026-12-30, not backtested yet): in Predico's nightly D+N session (schedule.dn_session)
+# D+2..D+11 come from `members` on these long-run groups (forecast.dn_forecast), else climatology
+dn_config = "chronos3_cov_dn_ctx90"
+dn_groups = ["weather_be_dn_ifs", "weather_be_dn_aifs", "weather_be_dn_gfs", "weather_be_dn_gem"]

@@ -18,7 +18,7 @@ from openpredico.live.archive.features import build_frames
 from openpredico.live.predico import Predico
 from openpredico.live.submission import fresh_weather
 from openpredico.live.submission.forecast import forecast, predictor, validate
-from openpredico.live.submission.schedule import d1_session
+from openpredico.live.submission.schedule import d1_session, dn_session
 from openpredico.wind_pair.consumer import ready as ready_wind_pair
 
 
@@ -43,7 +43,13 @@ def main(dry_run: bool, only: list[str] | None = None) -> None:
                 built[key] = build_frames(now, *key, save=not dry_run)
                 if target.get("fresh_weather"):  # latest runs, not the D-1 ones
                     fresh_weather.apply(built[key], now, save=not dry_run)
-            fc, inputs = forecast(name, built[key], predict, now)
+            dn_runs = None
+            if dn_session(target, now):  # a failure here must not cost the D+N submission
+                try:
+                    dn_runs = fresh_weather.update_long(now, save=not dry_run)
+                except Exception as e:  # noqa: BLE001
+                    print(f"{name}: D+N weather failed ({type(e).__name__}): climatology")
+            fc, inputs = forecast(name, built[key], predict, now, dn_runs)
         validate(fc, now)
         print(f"{name}: {len(fc)} steps {fc.index.min()} .. {fc.index.max()}")  # no values
         if dry_run:
