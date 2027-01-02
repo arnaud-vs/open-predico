@@ -93,7 +93,8 @@ agent_loop() {
     (( now - START >= (HOURS - 1) * 3600 )) && [ "$final" = no ] && final=yes
     local kind=normal; [ "$final" = yes ] && kind=final
     local out="$LEDGER/$a-last.json"
-    (cd "$wt" && env LAB_AGENT="$a" LAB_START="$START" OPENPREDICO_LAB=1 \
+    # no Predico credentials in the agents' environment: they must never submit (names only, no values)
+    (cd "$wt" && env $(env | cut -d= -f1 | grep -i predico | sed 's/^/-u /') LAB_AGENT="$a" LAB_START="$START" OPENPREDICO_LAB=1 \
       LAB_GUARD="$REPO/lab/guard.py" OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
       nice -n 15 claude -p "$(prompt "$a" "$el" "$kind")" --model "$MODEL" \
         --settings "$REPO/lab/settings.json" --permission-mode bypassPermissions \
