@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "defaultMode": "bypassPermissions",
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(modal deploy:*)",
+      "Bash(modal secret:*)",
+      "Bash(printenv:*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(~/.modal.toml)",
+      "Read(~/.netrc)",
+      "Read(~/.ssh/**)",
+      "Read(~/.cache/huggingface/**)",
+      "Read(~/.config/gcloud/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
+        "hooks": [{ "type": "command", "command": "python3 \"$LAB_GUARD\"" }]
+      }
+    ]
+  }
+}

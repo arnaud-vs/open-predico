@@ -31,6 +31,8 @@ src/openpredico/
 results/<target>/<product>/<config>.csv   official daily scores (dayahead, intraday)
 dashboard/               static HF Space, built by build.py from HF
 analysis/                one-off plots (README.md); outputs in analysis/out/, gitignored
+lab/                     autonomous agents improving forecasts (README.md): 24-h sessions on local
+                         branches lab/<agent>, holdout Nov-Dec 2026 hidden (evaluation/holdout.py)
 docs/                    operator guides (public: no secrets, ids only)
 ```
 

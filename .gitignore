@@ -24,3 +24,11 @@ analysis/out/
 analysis/**/*.html
 analysis/**/*.csv
 analysis/**/*.log
+
+# lab (lab/README.md): logs, ledgers, outputs and data never go to git
+lab/out/
+lab/**/session.log
+lab/**/tokens.csv
+lab/**/costs.csv
+lab/**/data/
+lab/**/*.parquet

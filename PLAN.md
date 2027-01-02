@@ -161,6 +161,14 @@ Spain-specific code left: `groups.to_grid` (ESIOS hourly to 15-min). Areas are g
 target's session. A new product needs a backtest wrapper, a `--product` choice and a session
 rule (AGENTS.md > Workflows).
 
+## Lab
+
+- **Autonomous agents** (2027-01-02, lab/README.md): three Claude Code agents (be-d1, es-energy,
+  es-price) for 24 h on the maintainer's Mac, local branches `lab/<agent>`, Modal CPU/L4 jobs
+  ($3.33 each, enforced), token ledger with a cap calibrated on `/usage` at hour 1, Telegram
+  check-ins. Selection on the test year; Nov-Dec 2026 is a hidden holdout
+  (`OPENPREDICO_LAB=1` makes backtest and scoring refuse it), scored by the maintainer after.
+
 ## Next
 
 1. Review live performance so far (all targets, vs the references and Predico's ranking).

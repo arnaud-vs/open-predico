@@ -10,6 +10,8 @@ Diagnostics: MAE, mean pinball over the three quantiles, q10-q90 coverage.
 import numpy as np
 import pandas as pd
 
+from openpredico.evaluation import holdout
+
 ALPHA = 0.2
 QUANTILES = {"q10": 0.1, "q50": 0.5, "q90": 0.9}
 
@@ -19,6 +21,7 @@ def daily_scores(fc: pd.DataFrame, truth: pd.Series, tz: str) -> pd.DataFrame:
 
     `fc` has q10/q50/q90 columns on a UTC index; `truth` is aligned by timestamp.
     """
+    holdout.check(fc.index, "scored forecast")
     df = fc.join(truth.rename("obs"), how="left")
     day = df.index.tz_convert(tz).normalize().rename("day")
     o, q10, q50, q90 = df.obs, df.q10, df.q50, df.q90

@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 import pandas as pd
 
 from openpredico.data.groups import load_groups
+from openpredico.evaluation import holdout
 
 # Default publication lag of past data (ESIOS balancing data shows up ~1-1.5 h late); a past
 # column's `lag` in groups.toml overrides it (Elia's measured PV: 30 min).
@@ -59,6 +60,7 @@ def backtest(
     out = []
     for o in origins:
         start, end = window(o)
+        holdout.check([end - STEP], "backtest window")
         local = {start.tz_convert(tz).normalize(), (end - STEP).tz_convert(tz).normalize()}
         days = pd.DatetimeIndex(sorted(local))
         past = cut_past(history, o)
