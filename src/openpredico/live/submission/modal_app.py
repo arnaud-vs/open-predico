@@ -38,7 +38,7 @@ TZ = "Europe/Madrid"
 @app.function(
     schedule=modal.Cron("15,30,45 * * * *", timezone=TZ),
     cpu=1.0,
-    memory=4096,
+    memory=12288,  # the D+N tick peaks ~9 GB (two Chronos-3 runs, 12 days); 4 GB was OOM-killed
     timeout=1800,
     max_containers=1,  # one tick at a time: an overlapping tick queues, never submits twice
 )
@@ -77,7 +77,7 @@ def publish(full: bool = False) -> None:
         subprocess.run(build, check=True)
 
 
-@app.function(cpu=1.0, memory=4096, timeout=1800)
+@app.function(cpu=1.0, memory=12288, timeout=1800)  # as tick
 def dry_run(only: str, dn: bool = False) -> None:
     """Forecast `only` (comma-separated targets) without submitting or uploading (no Predico
     login): `modal run src/openpredico/live/submission/modal_app.py::dry_run --only a,b [--dn]`

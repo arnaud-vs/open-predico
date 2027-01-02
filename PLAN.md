@@ -172,5 +172,5 @@ rule (AGENTS.md > Workflows).
    `belgium_dn` experiments.
 4. Belgium: D+1 backtest with AROME (benchmark v7 starts 2026-04-01); Elia most-recent forecast
    as an intraday covariate once enough vintages exist; intraday model configs in the new backtest.
-5. Spain: apply the bid mid-price fill; ablate 10249 (check it is still open: last challenge 2027-01-01).
+5. Spain: apply the bid mid-price fill; ablate 10249.
 6. Predico: their rule for quarter-hours without truth; score endpoint returning 0 metrics.
