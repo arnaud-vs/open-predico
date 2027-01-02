@@ -37,8 +37,9 @@ RATE = {
 MAX_MINUTES = 180
 # LAB_MODAL_SECRET: tests only (a dummy secret); agents can't set it (lab/guard.py)
 LAB_SECRET = modal.Secret.from_name(os.environ.get("LAB_MODAL_SECRET", "open-predico-lab"))
-IGNORE = [".venv", ".git", "**/__pycache__", "**/*.parquet", "**/*.pt", "**/*.log", "predictions",
-          "lab/**/data", "analysis/out"]  # fmt: skip
+# dot dirs (.git, .venv, caches) and data never ship with a job
+IGNORE = [".*", "**/.*", "**/__pycache__", "**/*.parquet", "**/*.pt", "**/*.log", "predictions",
+          "lab/out", "lab/**/data", "analysis/out", "**/node_modules"]  # fmt: skip
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -58,7 +59,8 @@ def _run(agent: str, cmd: str, job: str, threads: int) -> dict:
     p = subprocess.run(cmd, shell=True, cwd="/work", env=env, capture_output=True, text=True)
     log = (p.stdout + p.stderr)[-6000:]
     files = [f for f in out.rglob("*") if f.is_file()]
-    if files and os.environ.get("HF_TOKEN"):
+    uploaded = bool(files and os.environ.get("HF_TOKEN"))
+    if uploaded:
         from huggingface_hub import HfApi
 
         HfApi().upload_folder(
@@ -69,7 +71,13 @@ def _run(agent: str, cmd: str, job: str, threads: int) -> dict:
     if sum(f.stat().st_size for f in files) < 200 * 2**20:  # bigger: from HF only
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             tar.add(out, arcname=".")
-    return {"returncode": p.returncode, "log": log, "files": len(files), "tar": buf.getvalue()}
+    return {
+        "returncode": p.returncode,
+        "log": log,
+        "files": len(files),
+        "tar": buf.getvalue(),
+        "uploaded": uploaded,
+    }
 
 
 @app.function(image=image, cpu=CORES, memory=MEM_GIB * 1024, timeout=MAX_MINUTES * 60,
@@ -151,7 +159,8 @@ def main(agent: str, cmd: str, kind: str = "cpu", minutes: int = 30):
         dest.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(res["tar"]), mode="r:gz") as tar:
             tar.extractall(dest, filter="data")
-        print(f"outputs: {dest} ({res['files']} files; HF open-predico/lab {agent}/jobs/{job})")
+        hf = f"; HF open-predico/lab {agent}/jobs/{job}" if res.get("uploaded") else ""
+        print(f"outputs: {dest} ({res['files']} files{hf})")
     if res:
         print(res["log"])
     print(f"job {job}: {kind} {secs:.0f} s, ${cost:.3f}; spent ${used + cost:.2f} of ${CAP:.2f}"
