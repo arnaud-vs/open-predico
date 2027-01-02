@@ -27,7 +27,11 @@ def test_forecast_t0_d1_then_climatology_no_lookahead():
     assert inputs.loc[inputs.index >= now, "mfrr_energy"].isna().all()  # no future truth stored
 
 
-def test_forecast_generation_sees_own_groups_and_is_clipped():
+def test_forecast_generation_sees_own_groups_and_is_clipped(monkeypatch):
+    from openpredico.config import load_targets
+    from openpredico.live.submission import forecast as live_forecast
+
+    monkeypatch.setattr(live_forecast, "live_targets", load_targets)  # Germany: live = false
     now = pd.Timestamp("2026-11-07 12:30", tz="UTC")
     idx = pd.date_range("2026-09-01", "2026-11-09", freq="15min", tz="UTC", inclusive="left")
     frames = {

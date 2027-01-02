@@ -22,8 +22,9 @@ from openpredico.live.submission.schedule import d1_session, dn_session
 from openpredico.wind_pair.consumer import ready as ready_wind_pair
 
 
-def main(dry_run: bool, only: list[str] | None = None) -> None:
-    """Submit every target, or only the targets named in `only`."""
+def main(dry_run: bool, only: list[str] | None = None, dn: bool = False) -> None:
+    """Submit every target, or only the targets named in `only`; `dn` takes the D+N path
+    outside its session (dry runs)."""
     print(f"openmeteo: {'commercial plan' if openmeteo.API_KEY else 'free tier'}")  # never the key
     now = pd.Timestamp.now(tz="UTC")
     targets = {n: t for n, t in live_targets().items() if not only or n in only}
@@ -44,7 +45,8 @@ def main(dry_run: bool, only: list[str] | None = None) -> None:
                 if target.get("fresh_weather"):  # latest runs, not the D-1 ones
                     fresh_weather.apply(built[key], now, save=not dry_run)
             dn_runs = None
-            if dn_session(target, now):  # a failure here must not cost the D+N submission
+            # a failure here must not cost the D+N submission
+            if dn_session(target, now) or (dn and "dn_config" in target):
                 try:
                     dn_runs = fresh_weather.update_long(now, save=not dry_run)
                 except Exception as e:  # noqa: BLE001
@@ -73,5 +75,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--target", help="comma-separated targets")
+    p.add_argument("--dn", action="store_true", help="D+N path outside its session")
     a = p.parse_args()
-    main(dry_run=a.dry_run, only=a.target.split(",") if a.target else None)
+    main(dry_run=a.dry_run, only=a.target.split(",") if a.target else None, dn=a.dn)

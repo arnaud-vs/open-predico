@@ -56,6 +56,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [germany_wind_50hertz_ca]
 predico_resource = "germany_wind_50hertz_ca"
+live = false  # Predico's 50Hertz challenge ended 2026-12-31 (last target day 2027-01-01)
 # Predico's truth: ENTSO-E A75 B18 + B19 (offshore + onshore), 10YDE-VE-------2, each series
 # carried forward before summing (data/tso/entsoe.py)
 column = "wind_50hertz"
@@ -78,6 +79,7 @@ test_period = ["2025-11-01", "2026-10-31"]
 
 [germany_solar_50hertz_ca]
 predico_resource = "germany_solar_50hertz_ca"
+live = false  # Predico's 50Hertz challenge ended 2026-12-31 (last target day 2027-01-01)
 column = "solar_50hertz"  # Predico's truth: ENTSO-E A75 B16, 10YDE-VE-------2
 groups = [
     "target_50hertz",

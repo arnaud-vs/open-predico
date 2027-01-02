@@ -31,7 +31,7 @@ def test_in_session_is_the_hour_before_each_gate_and_always_for_intraday():
         return in_session(pd.Timestamp(f"2026-11-09 {hm}", tz="Europe/Madrid"))
 
     # gate 15:00 Berlin = 15:00 Madrid
-    assert at("14:15") == ["germany_wind_50hertz_ca", "germany_solar_50hertz_ca", BE]
+    assert at("14:15") == [BE]  # Germany ended 2026-12-31 (live = false)
     assert set(at("16:15")) == {"spain_mfrr_energy", "spain_mfrr_price", BE}
     assert at("17:00") == [BE] and at("13:59") == [BE]
 

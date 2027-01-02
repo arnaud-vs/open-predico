@@ -965,7 +965,7 @@ const COUNTRIES = [
     missingTruth: "Quarter-hours without truth (no mFRR activation, so no price) are left out.",
     about: (from, to, v) => `Target Spanish ${v === "price" ? "mFRR price (EUR/MWh)" : "mFRR energy (net MWh per quarter-hour, upward positive)"} from ${from} to ${to} at 15-min granularity. Missing energy is filled with 0 (no activation); missing price stays empty. No data during the Iberian blackout (28 Apr – 6 May 2025).`,
     vars: [{ id: "energy", name: "mFRR energy", resource: "spain_mfrr_energy" }, { id: "price", name: "mFRR price", resource: "spain_mfrr_price" }] },
-  { id: "de", name: "Germany", program: "50Hertz", city: "Berlin", tz: "Europe/Berlin", gateLocal: "15:00 Berlin on D-1", source: "ENTSO-E", missingTruth: "",
+  { id: "de", name: "Germany", program: "50Hertz", ended: "Predico's 50Hertz challenge ended on 31 December 2026: no live forecasts after 1 January 2027.", city: "Berlin", tz: "Europe/Berlin", gateLocal: "15:00 Berlin on D-1", source: "ENTSO-E", missingTruth: "",
     vars: [
       { id: "wind", name: "Wind", resource: "germany_wind_50hertz_ca", data: "de-wind", about: de50Hertz("wind", "offshore + onshore (A75 B18 + B19)") },
       { id: "solar", name: "Solar", resource: "germany_solar_50hertz_ca", data: "de-solar", about: de50Hertz("solar", "solar (A75 B16)") },
@@ -1049,7 +1049,7 @@ function drawNav() {
   const C = COUNTRIES.find(x => x.id === sel.c), t = TAB_NAMES[sel.tab] ? sel.tab : "live";  // stats: not per country
   document.querySelector('.links a[href="#stats"]')?.toggleAttribute("aria-current", sel.tab === "stats");
   document.getElementById("countries").innerHTML = COUNTRIES.map(c => `<a href="${href(c.id, c.id === sel.c ? sel.v : c.vars[0].id, t)}"${c.id === sel.c && sel.tab !== "stats" ? ' aria-current="page"' : ""}>${esc(c.name)}</a>`).join("");
-  document.getElementById("vars").innerHTML = sel.tab === "stats" ? "" : C.vars.map(v => `<a class="chip" href="${href(C.id, v.id, t)}"${v.id === sel.v ? ' aria-current="page"' : ""}>${esc(v.name)}</a>`).join("");
+  document.getElementById("vars").innerHTML = sel.tab === "stats" ? "" : C.vars.map(v => `<a class="chip" href="${href(C.id, v.id, t)}"${v.id === sel.v ? ' aria-current="page"' : ""}>${esc(v.name)}</a>`).join("") + (C.ended ? `<span class="ended" role="status">${esc(C.ended)}</span>` : "");
   document.getElementById("sections").innerHTML = Object.entries(TAB_NAMES).map(([k, l]) => `<a href="${href(sel.c, sel.v, k)}"${k === sel.tab ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("");
 }
 

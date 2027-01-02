@@ -230,6 +230,7 @@ def test_upgrade_retry_only_for_fallback_wind(case, monkeypatch):
 
 
 def test_main_prefers_pair_without_loading_incumbent_and_falls_back(case, monkeypatch):
+    from openpredico.config import load_targets
     from openpredico.live.submission import forecast, submit
 
     class Clock:
@@ -238,6 +239,7 @@ def test_main_prefers_pair_without_loading_incumbent_and_falls_back(case, monkey
             return case["now"]
 
     monkeypatch.setattr(submit.pd, "Timestamp", Clock)
+    monkeypatch.setattr(submit, "live_targets", load_targets)  # Germany: live = false
     monkeypatch.setattr(submit, "ready_wind_pair", lambda *a: (case["forecast"], case["inputs"]))
     calls = []
     monkeypatch.setattr(forecast.t0, "load", lambda *a: calls.append("load"))

@@ -78,12 +78,13 @@ def publish(full: bool = False) -> None:
 
 
 @app.function(cpu=1.0, memory=4096, timeout=1800)
-def dry_run(only: str) -> None:
+def dry_run(only: str, dn: bool = False) -> None:
     """Forecast `only` (comma-separated targets) without submitting or uploading (no Predico
-    login): `modal run src/openpredico/live/submission/modal_app.py::dry_run --only a,b`."""
+    login): `modal run src/openpredico/live/submission/modal_app.py::dry_run --only a,b [--dn]`
+    (`--dn`: the D+N path outside its nightly session)."""
     from openpredico.live.submission import submit
 
-    submit.main(dry_run=True, only=only.split(","))
+    submit.main(dry_run=True, only=only.split(","), dn=dn)
 
 
 @app.function(cpu=0.5, memory=1024, timeout=24 * 3600)

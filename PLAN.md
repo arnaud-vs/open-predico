@@ -137,6 +137,9 @@ model matches; `members` lists the averaged models.
 - **WN3 live** (Belgium D+1, since 2026-11-22): keyless Workload Identity Federation from Modal
   (docs/weathernext-live.md); BigQuery cost rules in `data/weather/weathernext.py`.
 - **Wind pair** (50Hertz wind): separate research workflow, `src/openpredico/wind_pair/README.md`.
+- **Germany ended** (2027-01-02): Predico's 50Hertz challenge closed after 2026-12-31 (last target
+  day 2027-01-01, no challenge since). Both targets `live = false`, the wind-pair Modal app stopped;
+  code, backtests and the dashboard (with a notice) stay.
 
 ## Dashboard
 
@@ -169,5 +172,5 @@ rule (AGENTS.md > Workflows).
    `belgium_dn` experiments.
 4. Belgium: D+1 backtest with AROME (benchmark v7 starts 2026-04-01); Elia most-recent forecast
    as an intraday covariate once enough vintages exist; intraday model configs in the new backtest.
-5. Spain: apply the bid mid-price fill; ablate 10249. Germany: other TSFMs, ensembles.
+5. Spain: apply the bid mid-price fill; ablate 10249 (check it is still open: last challenge 2027-01-01).
 6. Predico: their rule for quarter-hours without truth; score endpoint returning 0 metrics.
